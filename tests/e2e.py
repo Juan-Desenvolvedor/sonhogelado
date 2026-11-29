@@ -6,7 +6,7 @@ Fica fora do `npm test` porque precisa do Playwright instalado.
 import sys
 from playwright.sync_api import sync_playwright
 
-URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8765/"
+URL = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8765/") + "loja/"
 SAIDA = sys.argv[2] if len(sys.argv) > 2 else "/tmp"
 
 FAKE_BT = """

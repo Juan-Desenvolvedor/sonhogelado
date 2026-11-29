@@ -5,10 +5,12 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 
 ## Comandos
 - Testes: `npm test` (node --test, Node 20+)
-- E2E: `python3 -m http.server 8765 &` e `python3 tests/e2e.py` (Playwright, Bluetooth simulado)
+- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py` e `python3 tests/e2e_cardapio.py` (Playwright)
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
+- `index.html` (raiz): cardápio digital do cliente. `loja/`: app da loja (PWA com manifest e sw próprios, escopo /loja/).
+- Caminhos sempre relativos (o site roda em /sonhogelado/ no GitHub Pages). `pedir.html` só redireciona para a raiz.
 - `js/escpos.js`: puro, sem DOM. Toda lógica de bytes fica aqui e precisa de teste em `tests/`.
 - `js/ble.js`: só transporte (Bluetooth). Não monta comandos ESC/POS.
 - `js/pix.js`: BR Code Pix (puro, testado contra o exemplo do Bacen).
@@ -27,7 +29,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 
 ## Convenções
 - Código e mensagens em português; nada de `innerHTML` com dados externos (use `textContent`).
-- Ao adicionar um arquivo novo, inclua-o na lista `ARQUIVOS` do `sw.js` e incremente `VERSAO`.
+- Ao adicionar um arquivo novo, inclua-o na lista `ARQUIVOS` de `loja/sw.js` e incremente `VERSAO`.
 - Interface pensada para uso rápido: botões grandes (≥ 44 px), poucas telas, nada de jargão.
 - Valores em reais como número; sempre arredondar em centavos (`arred`).
 - O service worker só intercepta GET do próprio site (nunca a API do GitHub).

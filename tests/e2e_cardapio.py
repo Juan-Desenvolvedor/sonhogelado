@@ -23,7 +23,7 @@ def main():
         enviados = []
         page.route("https://wa.me/**", lambda r: (enviados.append(r.request.url), r.abort()))
 
-        page.goto(BASE + "pedir.html")
+        page.goto(BASE)
         page.wait_for_selector("#conteudo:not([hidden])")
         page.screenshot(path=f"{SAIDA}/c1-cardapio.png")
 
@@ -46,7 +46,7 @@ def main():
         page.wait_for_timeout(400)
         assert enviados and "1x Açaí 300 ml" in unquote(enviados[-1]), enviados
         enviados.clear()
-        page.goto(BASE + "pedir.html")
+        page.goto(BASE)
         page.wait_for_selector("#conteudo:not([hidden])")
 
         page.click("text=Açaí 500 ml")
@@ -77,7 +77,7 @@ def main():
         # com preço do 500 ml alterado no app, para provar que vale o preço da loja
         app = ctx.new_page()
         app.on("pageerror", lambda e: erros.append(str(e)))
-        app.goto(BASE)
+        app.goto(BASE + "loja/")
         app.click(".abas >> text=Cardápio")
         app.click("#btnSalvarCardapio")
         app.evaluate("""() => {
@@ -86,7 +86,7 @@ def main():
           e.cardapio.tamanhos.find(t => t.id === 't500').preco = 20;
           localStorage.setItem(k, JSON.stringify(e));
         }""")
-        app.goto(BASE + "?texto=" + quote(msg))
+        app.goto(BASE + "loja/?texto=" + quote(msg))
         app.wait_for_selector("#avisoImport:not([hidden])")
         assert "João Ação" in app.inner_text("#avisoImport") and "null" not in app.inner_text("#avisoImport")
         assert app.input_value("#cliEnd") == "Rua São José, 12"
@@ -98,7 +98,7 @@ def main():
         app.click("#dlgFechar") if app.is_visible("#dlgFechar") else None
 
         # loja cola a mensagem (copiada do WhatsApp, sem formatação)
-        app.goto(BASE)
+        app.goto(BASE + "loja/")
         app.click("#btnColar")
         app.fill("#txtColar", msg.replace("*", ""))
         app.click("#btnCarregarColado")
@@ -111,7 +111,7 @@ def main():
         app.click("#btnFecharColar")
 
         # link adulterado/quebrado
-        app.goto(BASE + "#importar=xyz")
+        app.goto(BASE + "loja/#importar=xyz")
         app.wait_for_selector("#toast:not([hidden])")
         assert "inválido" in app.inner_text("#toast")
         # --- publicar o cardápio no site (API do GitHub simulada) ---
@@ -121,12 +121,12 @@ def main():
             if req.method == "PUT":
                 puts.append(json.loads(req.post_data))
                 route.fulfill(status=200, content_type="application/json", body='{"commit":{"sha":"c1"}}')
-            elif req.url.endswith("/repos/Juan-Desenvolvedor/termica-58"):
+            elif req.url.endswith("/repos/Juan-Desenvolvedor/sonhogelado"):
                 route.fulfill(status=200, content_type="application/json", body='{"permissions":{"push":true}}')
             else:
                 route.fulfill(status=200, content_type="application/json", body='{"sha":"old"}')
         app.route("https://api.github.com/**", github)
-        app.goto(BASE)
+        app.goto(BASE + "loja/")
         app.click(".abas >> text=Ajustes")
         app.click("summary:has-text('Publicação do site')")
         app.fill("#pubToken", "github_pat_TESTE")
@@ -155,7 +155,7 @@ def main():
         # cliente vê a loja fechada (cardapio.json servido com o conteúdo publicado)
         cli = b.new_context(service_workers="block").new_page()
         cli.route("**/cardapio.json", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(publicado)))
-        cli.goto(BASE + "pedir.html")
+        cli.goto(BASE)
         cli.wait_for_selector("#avisoLoja:not([hidden])")
         assert "fechados" in cli.inner_text("#avisoLoja")
         assert cli.is_disabled("#btnEnviar")

@@ -4,67 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>Sonho Gelado — Pedidos</title>
-  <link rel="manifest" href="manifest.json">
+  <title>Sonho Gelado Açaí — Faça seu pedido</title>
+  <meta name="description" content="Monte seu açaí e peça pelo WhatsApp da Sonho Gelado Açaí, em Juiz de Fora.">
+  <meta property="og:title" content="Sonho Gelado Açaí — Faça seu pedido">
+  <meta property="og:description" content="Monte seu açaí e envie o pedido pelo WhatsApp.">
+  <meta property="og:image" content="icons/icon-512.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="cliente">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="i-novo" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
-    <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
-    <symbol id="i-imp" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><path d="M7 14h10v6H7z"/></symbol>
-    <symbol id="i-whats" viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/></symbol>
-    <symbol id="i-cardapio" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-whats" viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/></symbol>
   </svg>
 
-  <header class="topo">
-    <img src="icons/icon-192.png" alt="" class="topo-logo" width="34" height="34">
-    <strong id="nomeLoja" class="topo-nome">Sonho Gelado</strong>
-    <button id="statusImp" class="status-imp off" type="button" aria-live="polite">
-      <span class="ponto" aria-hidden="true"></span><svg><use href="#i-imp"/></svg><span id="statusTxt">Conectar</span>
-    </button>
+  <header class="capa">
+    <img src="icons/icon-512.png" alt="Logo da Sonho Gelado Açaiteria" class="capa-logo" width="96" height="96">
+    <h1 id="nomeLoja">Sonho Gelado Açaí</h1>
+    <p>Monte seu açaí e envie o pedido pelo WhatsApp.</p>
+    <p id="avisoLoja" class="capa-aviso" hidden></p>
   </header>
 
-  <p id="aviso" class="aviso" hidden>
-    Este navegador não tem Bluetooth. Abra o app no Chrome do Android.
-  </p>
-
   <main>
-    <!-- ===================== NOVO PEDIDO ===================== -->
-    <section id="tela-novo" class="tela ativa" aria-label="Novo pedido">
-      <button type="button" id="btnColar" class="btn sec largo colar">Colar pedido do WhatsApp</button>
-      <div id="avisoImport" class="importado" hidden></div>
-      <div class="bloco">
-        <div class="segmento" id="origem" role="radiogroup" aria-label="Origem do pedido">
-          <button type="button" data-v="whatsapp" class="sel">WhatsApp</button>
-          <button type="button" data-v="ifood">iFood</button>
-          <button type="button" data-v="balcao">Balcão</button>
-        </div>
-        <label id="campoIfood" hidden>Número do pedido no iFood
-          <input id="codigoIfood" inputmode="numeric" placeholder="4821">
-        </label>
-      </div>
+    <p id="carregando" class="vazio">Carregando o cardápio…</p>
+    <p id="erroCardapio" class="aviso" hidden>Não foi possível carregar o cardápio. Verifique a internet e recarregue a página.</p>
 
+    <section id="conteudo" class="tela ativa" hidden aria-label="Pedido">
       <div class="bloco">
         <h2>Tamanho</h2>
         <div id="tamanhos" class="grade-tam"></div>
       </div>
-
       <div class="bloco">
         <h2>Complementos <span id="contComp" class="contador"></span></h2>
         <div id="complementos" class="chips"></div>
       </div>
-
       <div class="bloco">
         <h2>Adicionais</h2>
         <div id="adicionais" class="chips"></div>
       </div>
-
       <div class="bloco">
         <div class="linha">
           <div class="stepper" aria-label="Quantidade">
@@ -72,245 +50,72 @@
             <span id="qtd">1</span>
             <button type="button" id="qtdMais" aria-label="Aumentar">+</button>
           </div>
-          <input id="obsItem" placeholder="Observação do copo" class="flex1" aria-label="Observação do copo">
+          <input id="obsItem" placeholder="Observação (ex.: sem banana)" class="flex1" aria-label="Observação do copo">
         </div>
-        <button type="button" id="btnAddItem" class="btn sec largo">Adicionar ao pedido</button>
+        <button type="button" id="btnAddItem" class="btn sec largo" disabled>Escolha o tamanho</button>
       </div>
 
-      <div class="bloco" id="cartaoCarrinho" hidden>
-        <h2>No pedido</h2>
+      <div class="bloco" id="blocoCarrinho" hidden>
+        <h2>Seu pedido</h2>
         <ul id="carrinho" class="carrinho"></ul>
       </div>
 
-      <div class="bloco" id="cartaoCliente">
-        <h2>Cliente</h2>
-        <label>Nome <input id="cliNome" autocomplete="off"></label>
-        <label>WhatsApp <input id="cliTel" inputmode="tel" autocomplete="off" placeholder="(32) 9 9999-9999"></label>
+      <div class="bloco">
+        <h2>Seus dados</h2>
+        <label>Seu nome <input id="cliNome" autocomplete="name"></label>
+        <label>Seu WhatsApp <input id="cliTel" inputmode="tel" autocomplete="tel" placeholder="(32) 9 9999-9999"></label>
         <div class="segmento" id="tipoEntrega">
           <button type="button" data-v="entrega" class="sel">Entrega</button>
-          <button type="button" data-v="retirada">Retirada</button>
+          <button type="button" data-v="retirada">Vou retirar</button>
         </div>
         <div id="camposEndereco">
-          <label>Endereço <input id="cliEnd" autocomplete="off" placeholder="Rua, número, complemento"></label>
-          <div class="duas">
-            <label>Bairro <input id="cliBairro" autocomplete="off"></label>
-            <label>Taxa (R$) <input id="taxa" type="number" inputmode="decimal" step="0.5" min="0"></label>
-          </div>
-          <label>Ponto de referência <input id="cliRef" autocomplete="off"></label>
+          <label>Endereço <input id="cliEnd" autocomplete="street-address" placeholder="Rua, número, complemento"></label>
+          <label>Bairro <input id="cliBairro" autocomplete="address-level3"></label>
+          <label>Ponto de referência <input id="cliRef"></label>
+          <p id="infoTaxa" class="dica"></p>
         </div>
       </div>
 
-      <div class="bloco" id="cartaoPagamento">
+      <div class="bloco">
         <h2>Pagamento</h2>
         <div class="segmento" id="pagamento">
           <button type="button" data-v="pix" class="sel">Pix</button>
           <button type="button" data-v="dinheiro">Dinheiro</button>
           <button type="button" data-v="cartao">Cartão</button>
         </div>
-        <label id="campoTroco" hidden>Troco para (R$)
-          <input id="trocoPara" type="number" inputmode="decimal" min="0" placeholder="50">
+        <label id="campoTroco" hidden>Troco para quanto? (R$)
+          <input id="trocoPara" type="number" inputmode="decimal" min="0" placeholder="Deixe vazio se não precisar">
         </label>
-        <p id="infoTroco" class="destaque-troco"></p>
+        <p id="infoPg" class="dica"></p>
       </div>
 
       <div class="bloco">
-        <label>Observação do pedido <input id="obsPedido" placeholder="Ex.: interfone quebrado, ligar"></label>
+        <label>Alguma observação? <input id="obsPedido" placeholder="Ex.: interfone quebrado, me ligue"></label>
       </div>
       <div class="espaco-barra"></div>
     </section>
-
-    <!-- ===================== PEDIDOS DO DIA ===================== -->
-    <section id="tela-pedidos" class="tela" aria-label="Pedidos">
-      <div class="bloco">
-        <div class="linha entre">
-          <input type="date" id="dataFiltro" aria-label="Dia">
-          <button type="button" id="btnFechamento" class="btn sec">Fechamento</button>
-        </div>
-        <div class="kpis">
-          <div><span id="kpiTotal" class="kpi-valor">R$ 0,00</span><small>vendido</small></div>
-          <div><span id="kpiQtd" class="kpi-valor">0</span><small>pedidos</small></div>
-        </div>
-        <ul id="kpiDetalhe" class="kpi-detalhe"></ul>
-      </div>
-      <ul id="listaPedidos" class="lista-pedidos"></ul>
-      <p id="semPedidos" class="vazio">Nenhum pedido neste dia. Os pedidos salvos aparecem aqui.</p>
-    </section>
-
-    <!-- ===================== CARDÁPIO ===================== -->
-    <section id="tela-cardapio" class="tela" aria-label="Cardápio">
-      <div class="bloco">
-        <label class="interruptor">
-          <span><b>Loja aberta</b><small id="txtAberto">Clientes podem enviar pedidos.</small></span>
-          <input type="checkbox" id="cfgAberto" role="switch">
-        </label>
-        <label>Aviso no topo do cardápio <input id="cfgAviso" placeholder="Ex.: Hoje até 22h · Promoção de 500 ml"></label>
-        <div class="duas">
-          <label>Taxa de entrega (R$) <input id="cfgTaxaCard" type="number" inputmode="decimal" step="0.5" min="0"></label>
-          <label>WhatsApp dos pedidos <input id="cfgWhatsPed" inputmode="tel"></label>
-        </div>
-      </div>
-
-      <div class="bloco">
-        <h2>Tamanhos</h2>
-        <p class="dica">Nome, preço e quantos complementos grátis cada copo leva.</p>
-        <div id="edTamanhos"></div>
-        <button type="button" id="addTamanho" class="btn sec">Adicionar tamanho</button>
-      </div>
-
-      <div class="bloco">
-        <h2>Complementos grátis</h2>
-        <div id="edComplementos"></div>
-        <button type="button" id="addComplemento" class="btn sec">Adicionar complemento</button>
-      </div>
-
-      <div class="bloco">
-        <h2>Adicionais pagos</h2>
-        <div id="edAdicionais"></div>
-        <button type="button" id="addAdicional" class="btn sec">Adicionar adicional</button>
-      </div>
-
-      <div class="bloco">
-        <p id="cardStatus" class="dica"></p>
-        <button type="button" id="btnSalvarCardapio" class="btn pri largo">Salvar e publicar no site</button>
-        <button type="button" id="btnDesfazerCardapio" class="btn sec largo">Desfazer alterações</button>
-      </div>
-      <div class="espaco-barra" style="height:16px"></div>
-    </section>
-
-    <!-- ===================== AJUSTES ===================== -->
-    <section id="tela-ajustes" class="tela" aria-label="Ajustes">
-      <details class="grupo" open>
-        <summary>Impressora</summary>
-        <p id="impInfo" class="dica"></p>
-        <div class="linha">
-          <button type="button" id="btnConectar" class="btn pri">Escolher impressora</button>
-          <button type="button" id="btnDesconectar" class="btn sec">Esquecer</button>
-        </div>
-        <div class="grade2">
-          <button type="button" class="btn sec" data-teste="exemplo">Pedido de exemplo</button>
-          <button type="button" class="btn sec" data-teste="acentos">Testar acentos</button>
-          <button type="button" class="btn sec" data-teste="regua">Testar largura</button>
-          <button type="button" class="btn sec" data-teste="avancar">Avançar papel</button>
-        </div>
-        <details class="interno">
-          <summary>Avançado</summary>
-          <div class="duas">
-            <label>Bytes por pacote <input id="chunk" type="number" min="20" max="512" value="100"></label>
-            <label>Pausa (ms) <input id="atraso" type="number" min="0" max="200" value="20"></label>
-          </div>
-          <p class="dica">Se a impressão sair cortada, diminua o pacote ou aumente a pausa.</p>
-          <ul id="uuids" class="mono"></ul>
-          <ol id="log" class="mono log"></ol>
-        </details>
-      </details>
-
-      <details class="grupo">
-        <summary>Loja e Pix</summary>
-        <label>Nome da loja <input id="cfgNome"></label>
-        <div class="duas">
-          <label>Telefone <input id="cfgTel" inputmode="tel"></label>
-          <label>Cidade <input id="cfgCidade"></label>
-        </div>
-        <label>Endereço no recibo <input id="cfgEnd"></label>
-        <label>Mensagem no fim do recibo <input id="cfgRodape"></label>
-        <label>Chave Pix <input id="cfgPix"></label>
-        <div class="duas">
-          <label>Nome no Pix <input id="cfgPixNome"></label>
-          <label>Taxa de entrega (R$) <input id="cfgTaxa" type="number" inputmode="decimal" step="0.5" min="0"></label>
-        </div>
-        <label class="check"><input type="checkbox" id="cfgMontagem"> Imprimir via da montagem</label>
-        <label class="check"><input type="checkbox" id="cfgLogo"> Imprimir logo no recibo</label>
-        <div class="logo-box">
-          <canvas id="previaLogo" width="1" height="1" aria-label="Logo como sai na impressora"></canvas>
-          <div>
-            <label class="btn sec arquivo">Trocar logo<input type="file" id="cfgLogoArq" accept="image/*" hidden></label>
-            <button type="button" id="cfgLogoPadrao" class="btn sec">Usar logo original</button>
-          </div>
-        </div>
-        <button type="button" id="btnSalvarLoja" class="btn pri largo">Salvar loja</button>
-      </details>
-
-      <details class="grupo">
-        <summary>Cardápio digital</summary>
-        <p class="dica">Mande este link para os clientes ou coloque na bio do WhatsApp. O pedido chega como mensagem no WhatsApp da loja. Para trazer para o app: segure a mensagem, toque em Compartilhar e escolha Sonho Gelado. Ou copie e use Colar pedido do WhatsApp.</p>
-        <input id="linkCardapio" readonly aria-label="Link do cardápio digital">
-        <div class="grade2">
-          <button type="button" id="btnCopiarLink" class="btn sec">Copiar link</button>
-          <button type="button" id="btnCompartilharLink" class="btn sec">Compartilhar</button>
-        </div>
-        <a id="btnAbrirCardapio" class="btn sec largo" target="_blank" rel="noopener">Ver como o cliente vê</a>
-        <h3>Preços iguais ao site</h3>
-        <p class="dica">Quando o cardápio do site mudar, toque abaixo para o app cobrar os mesmos preços.</p>
-        <button type="button" id="btnSyncCardapio" class="btn sec largo">Usar o cardápio do site</button>
-      </details>
-
-      <details class="grupo">
-        <summary>Publicação do site</summary>
-        <p class="dica">Para o botão Publicar da aba Cardápio funcionar, cole aqui o código de acesso do GitHub (configurado uma vez pelo Juan). Ele fica guardado só neste celular.</p>
-        <p id="pubStatus" class="dica"></p>
-        <label>Código de acesso <input id="pubToken" type="password" autocomplete="off" placeholder="github_pat_…"></label>
-        <label>Repositório <input id="pubRepo" autocomplete="off"></label>
-        <div class="grade2">
-          <button type="button" id="btnPubSalvar" class="btn pri">Salvar e testar</button>
-          <button type="button" id="btnPubApagar" class="btn sec">Remover código</button>
-        </div>
-      </details>
-
-      <details class="grupo">
-        <summary>Backup</summary>
-        <p class="dica">Os pedidos ficam guardados só neste celular. Baixe um backup de vez em quando.</p>
-        <div class="linha">
-          <button type="button" id="btnExportar" class="btn sec">Baixar backup</button>
-          <label class="btn sec arquivo">Restaurar backup<input type="file" id="arqImportar" accept="application/json,.json" hidden></label>
-        </div>
-      </details>
-    </section>
   </main>
 
-  <!-- barra fixa do novo pedido -->
-  <div id="barraTotal" class="barra-total">
+  <div id="barraTotal" class="barra-total" hidden>
     <div class="barra-valor">
       <strong id="barraValor">R$ 0,00</strong>
       <small id="barraQtd">Nenhum item</small>
     </div>
-    <button type="button" id="btnFinalizar" class="btn pri">Salvar e imprimir</button>
+    <button type="button" id="btnEnviar" class="btn whats"><svg><use href="#i-whats"/></svg>Enviar pedido</button>
   </div>
 
-  <nav class="abas" aria-label="Navegação">
-    <button type="button" data-tela="novo" class="sel"><svg><use href="#i-novo"/></svg><span>Novo pedido</span></button>
-    <button type="button" data-tela="pedidos"><svg><use href="#i-lista"/></svg><span>Pedidos</span></button>
-    <button type="button" data-tela="cardapio"><svg><use href="#i-cardapio"/></svg><span>Cardápio</span></button>
-    <button type="button" data-tela="ajustes"><svg><use href="#i-ajustes"/></svg><span>Ajustes</span></button>
-  </nav>
-
-  <dialog id="dlgPedido">
-    <p id="dlgNumero" class="dlg-numero"></p>
-    <h2 id="dlgTitulo">Pedido salvo</h2>
-    <p id="dlgTexto" class="dlg-texto"></p>
-    <p id="dlgAviso" class="dlg-aviso" hidden></p>
+  <dialog id="dlgPendente">
+    <h2>Faltou adicionar seu açaí</h2>
+    <p id="pendTexto" class="dlg-texto"></p>
     <div class="dlg-botoes">
-      <a id="dlgWhats" class="btn whats" target="_blank" rel="noopener"><svg><use href="#i-whats"/></svg>Enviar confirmação no WhatsApp</a>
-      <div class="duas">
-        <button type="button" id="dlgCopiar" class="btn sec">Copiar mensagem</button>
-        <button type="button" id="dlgReimprimir" class="btn sec">Imprimir de novo</button>
-      </div>
-      <button type="button" id="dlgFechar" class="btn pri">Novo pedido</button>
-    </div>
-  </dialog>
-
-  <dialog id="dlgColar">
-    <h2>Colar pedido do WhatsApp</h2>
-    <p class="dlg-texto">No WhatsApp, segure a mensagem do pedido, toque em Copiar e cole aqui.</p>
-    <textarea id="txtColar" rows="8" placeholder="Cole a mensagem do pedido aqui"></textarea>
-    <div class="dlg-botoes">
-      <button type="button" id="btnLerAreaTransf" class="btn sec">Colar da área de transferência</button>
-      <button type="button" id="btnCarregarColado" class="btn pri">Carregar pedido</button>
-      <button type="button" id="btnFecharColar" class="btn perigo">Cancelar</button>
+      <button type="button" id="pendAdicionar" class="btn pri">Adicionar e enviar</button>
+      <button type="button" id="pendSem" class="btn sec">Enviar sem esse açaí</button>
+      <button type="button" id="pendVoltar" class="btn perigo">Voltar e editar</button>
     </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/pedir.js"></script>
 </body>
 </html>

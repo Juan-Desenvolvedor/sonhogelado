@@ -1,10 +1,11 @@
 // sw.js — cache do app para abrir offline (a impressão em si não precisa de internet).
-const VERSAO = "sonhogelado-v8";
+const VERSAO = "sonhogelado-loja-v1";
 const ARQUIVOS = [
-  "./", "index.html", "style.css", "manifest.json",
-  "js/app.js", "js/ble.js", "js/escpos.js", "js/modelos.js", "js/pedido.js", "js/pix.js", "js/store.js",
-  "pedir.html", "js/pedir.js", "js/pedidoweb.js", "js/publicar.js", "cardapio.json",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/logo-print.png", "fonts/figtree.woff2",
+  "./", "manifest.json",
+  "../style.css", "../cardapio.json",
+  "../js/app.js", "../js/ble.js", "../js/escpos.js", "../js/modelos.js", "../js/pedido.js",
+  "../js/pix.js", "../js/store.js", "../js/pedidoweb.js", "../js/publicar.js",
+  "../icons/icon-192.png", "../icons/icon-512.png", "../icons/logo-print.png", "../fonts/figtree.woff2",
 ];
 
 self.addEventListener("install", (e) => {

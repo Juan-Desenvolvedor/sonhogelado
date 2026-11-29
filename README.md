@@ -1,12 +1,13 @@
 # Sonho Gelado Açaí — App de pedidos com impressora térmica
 
-![testes](https://github.com/Juan-Desenvolvedor/termica-58/actions/workflows/testes.yml/badge.svg)
+![testes](https://github.com/Juan-Desenvolvedor/sonhogelado/actions/workflows/testes.yml/badge.svg)
 
 PWA (app web instalável) para a **Sonho Gelado Açaí** (Juiz de Fora) registrar pedidos de delivery do
 WhatsApp e do iFood e imprimir comandas e recibos numa **impressora térmica 58 mm via Bluetooth**,
 direto do celular Android. Não usa servidor, loja de apps nem dependências: é HTML, CSS e JavaScript puro.
 
-**App:** https://juan-desenvolvedor.github.io/termica-58/
+- **Cardápio para os clientes:** https://juan-desenvolvedor.github.io/sonhogelado/
+- **App da loja:** https://juan-desenvolvedor.github.io/sonhogelado/loja/
 
 ## Funções
 
@@ -24,7 +25,7 @@ direto do celular Android. Não usa servidor, loja de apps nem dependências: é
 
 ## Cardápio digital (pedidos pelo WhatsApp)
 
-**Link para os clientes:** https://juan-desenvolvedor.github.io/termica-58/pedir.html
+**Link para os clientes:** https://juan-desenvolvedor.github.io/sonhogelado/
 
 1. O cliente monta o açaí, informa os dados e toca em **Enviar pedido**.
 2. O WhatsApp abre com o pedido escrito (só texto, sem link) para o número da loja.
@@ -44,7 +45,7 @@ mensagem encaminhada). O cardápio público fica em `cardapio.json`; no app,
 
 ## Como usar
 
-1. Abra o link no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
+1. Abra **/loja/** no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
 2. Toque em **🖨️ Conectar** (no topo) e escolha `BLUETOOTH PRINTER`.
 3. Em **Ajustes → Cardápio**, cadastre os tamanhos, complementos e adicionais.
 4. Faça um pedido de teste em **Ajustes → Impressora → Pedido de exemplo**.
@@ -54,11 +55,15 @@ Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de 
 ## Arquitetura
 
 ```
+index.html       cardápio digital do cliente (página principal)
+loja/            app da loja (PWA: index.html, manifest.json, sw.js)
+cardapio.json    cardápio público, publicado pelo próprio app
+
 js/escpos.js   gerador de comandos ESC/POS (texto em Windows-1252, QR, raster, dithering)
 js/pix.js      BR Code do Pix (EMV + CRC16-CCITT), normalização de chave
 js/pedido.js   regras do pedido, totais, troco, vias de impressão, mensagem WhatsApp, fechamento
 js/pedidoweb.js pedido do cliente: mensagem, leitura da mensagem, recálculo de preços
-js/pedir.js    página do cardápio digital (pedir.html)
+js/pedir.js    cardápio digital do cliente
 js/publicar.js publica o cardapio.json no GitHub (API contents)
 js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
 js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão

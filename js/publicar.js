@@ -3,7 +3,8 @@
 // de escrita ao conteúdo deste repositório. O token fica salvo só no celular da loja
 // (fora do backup) e nunca é mostrado na tela.
 
-export const REPO_PADRAO = "Juan-Desenvolvedor/termica-58";
+export const REPO_PADRAO = "Juan-Desenvolvedor/sonhogelado";
+const REPO_ANTIGO = "Juan-Desenvolvedor/termica-58";
 export const ARQUIVO = "cardapio.json";
 const CHAVE_TOKEN = "sonhogelado.publicacao";
 
@@ -44,7 +45,10 @@ function utf8ParaBase64(texto) {
 
 // ---------- token (só neste aparelho) ----------
 export function lerConfig(storage = globalThis.localStorage) {
-  try { return JSON.parse(storage.getItem(CHAVE_TOKEN)) || {}; } catch { return {}; }
+  let cfg;
+  try { cfg = JSON.parse(storage.getItem(CHAVE_TOKEN)) || {}; } catch { return {}; }
+  if (cfg.repo === REPO_ANTIGO) cfg.repo = REPO_PADRAO; // repositório foi renomeado
+  return cfg;
 }
 export function salvarConfig(cfg, storage = globalThis.localStorage) {
   try { storage.setItem(CHAVE_TOKEN, JSON.stringify(cfg)); return true; } catch { return false; }

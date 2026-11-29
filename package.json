@@ -1,5 +1,5 @@
 {
-  "name": "termica-58-pwa",
+  "name": "sonhogelado",
   "version": "0.1.0",
   "description": "PWA para controlar impressora térmica 58 mm (POS-5890U) via Web Bluetooth",
   "type": "module",

@@ -53,7 +53,7 @@ test("publicar: lê o sha atual e envia o arquivo em base64 (UTF-8)", async () =
   assert.equal(corpo.sha, "abc123");
   assert.equal(corpo.branch, "main");
   assert.equal(JSON.parse(Buffer.from(corpo.content, "base64").toString("utf8")).loja.nome, "Açaí");
-  assert.ok(f.chamadas[0].url.includes("/repos/Juan-Desenvolvedor/termica-58/contents/cardapio.json"));
+  assert.ok(f.chamadas[0].url.includes("/repos/Juan-Desenvolvedor/sonhogelado/contents/cardapio.json"));
 });
 
 test("publicar: arquivo novo (404) vai sem sha", async () => {
@@ -82,4 +82,10 @@ test("token fica num lugar separado do backup", () => {
   assert.ok(![...mem.m.keys()].includes("sonhogelado.v1"));
   apagarConfig(mem);
   assert.deepEqual(lerConfig(mem), {});
+});
+
+test("configuração antiga (repositório termica-58) passa a usar o nome novo", () => {
+  const mem = { m: new Map(), getItem(k) { return this.m.get(k) ?? null; }, setItem(k, v) { this.m.set(k, v); }, removeItem(k) { this.m.delete(k); } };
+  salvarConfig({ token: "t", repo: "Juan-Desenvolvedor/termica-58" }, mem);
+  assert.equal(lerConfig(mem).repo, "Juan-Desenvolvedor/sonhogelado");
 });

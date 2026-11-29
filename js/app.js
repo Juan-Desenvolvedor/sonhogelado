@@ -164,7 +164,7 @@ function carregarImagem(src) {
 
 async function prepararLogo() {
   try {
-    const img = await carregarImagem(loja().logoDataUrl || "icons/logo-print.png");
+    const img = await carregarImagem(loja().logoDataUrl || "../icons/logo-print.png");
     const largura = Math.min(320, LARGURA_PONTOS, img.naturalWidth);
     const altura = Math.round((img.naturalHeight * largura) / img.naturalWidth);
     const cv = $("previaLogo");
@@ -822,7 +822,7 @@ $("btnCarregarColado").addEventListener("click", () => {
   carregarPedidoCliente(cru);
 });
 
-const linkCardapio = () => new URL("pedir.html", location.href).href;
+const linkCardapio = () => new URL("../", location.href).href;
 
 $("btnCopiarLink").addEventListener("click", () => copiar(linkCardapio()).then(() => {}));
 $("btnCompartilharLink").addEventListener("click", async () => {
@@ -832,7 +832,7 @@ $("btnCompartilharLink").addEventListener("click", async () => {
 });
 $("btnSyncCardapio").addEventListener("click", async () => {
   try {
-    const r = await fetch("cardapio.json", { cache: "no-cache" });
+    const r = await fetch("../cardapio.json", { cache: "no-cache" });
     if (!r.ok) throw new Error("não encontrei o cardápio do site");
     const c = normalizarCardapioPublico(await r.json());
     if (!confirm(`Substituir o cardápio do app pelo do site (${c.tamanhos.length} tamanhos, ${c.adicionais.length} adicionais)?`)) return;

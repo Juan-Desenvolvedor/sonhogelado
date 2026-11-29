@@ -1,5 +1,5 @@
 // pedidoweb.js — pedido feito pelo cliente no cardápio digital (puro, testável).
-// O cliente monta o pedido em pedir.html, que gera uma mensagem de WhatsApp (só texto) para
+// O cliente monta o pedido no cardápio (index.html da raiz), que gera uma mensagem de WhatsApp (só texto) para
 // a loja. O app da loja lê essa mensagem (compartilhar/colar) com `lerMensagem` e RECALCULA
 // os preços pelo próprio cardápio: o que vem do cliente nunca define o valor cobrado.
 // `codificar`/`decodificar` ficam para links #importar antigos.
