@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <title>Térmica 58</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Térmica 58</h1>
+    <span id="status" class="status off">Desconectada</span>
+  </header>
+
+  <main>
+    <p id="aviso" class="aviso" hidden>
+      Este navegador não tem Web Bluetooth. Use o Chrome no Android, com o site aberto em HTTPS.
+    </p>
+
+    <section>
+      <h2>Conexão</h2>
+      <div class="linha">
+        <button id="btnConectar" class="primario">Conectar impressora</button>
+        <button id="btnDesconectar" disabled>Desconectar</button>
+      </div>
+      <details>
+        <summary>Serviços encontrados</summary>
+        <ul id="uuids" class="mono"></ul>
+      </details>
+    </section>
+
+    <section>
+      <h2>Testes rápidos</h2>
+      <div class="grade">
+        <button data-teste="acentos">Acentos</button>
+        <button data-teste="recibo">Recibo exemplo</button>
+        <button data-teste="qr">QR Code</button>
+        <button data-teste="barras">Código de barras</button>
+        <button data-teste="avancar">Avançar papel</button>
+        <button data-teste="regua">Régua 32 col.</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Texto livre</h2>
+      <textarea id="texto" rows="5" placeholder="Digite o que vai imprimir…"></textarea>
+      <div class="linha">
+        <label>Alinhar
+          <select id="alinhar">
+            <option value="0">Esquerda</option>
+            <option value="1">Centro</option>
+            <option value="2">Direita</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="negrito"> Negrito</label>
+        <label class="check"><input type="checkbox" id="duplo"> Grande</label>
+      </div>
+      <button id="btnTexto" class="primario largo">Imprimir texto</button>
+    </section>
+
+    <section>
+      <h2>QR Code</h2>
+      <input id="qrDados" type="text" placeholder="Link, chave Pix, texto…">
+      <label>Tamanho <input id="qrTam" type="range" min="3" max="10" value="6"></label>
+      <button id="btnQr" class="primario largo">Imprimir QR</button>
+    </section>
+
+    <section>
+      <h2>Imagem / logo</h2>
+      <input id="imgArquivo" type="file" accept="image/*">
+      <label>Brilho (limiar) <input id="imgLimiar" type="range" min="60" max="200" value="128"></label>
+      <canvas id="previa" width="384" height="1" hidden></canvas>
+      <button id="btnImg" class="primario largo" disabled>Imprimir imagem</button>
+    </section>
+
+    <section>
+      <details>
+        <summary>Ajustes de envio</summary>
+        <label>Bytes por pacote <input id="chunk" type="number" min="20" max="512" value="100"></label>
+        <label>Pausa entre pacotes (ms) <input id="atraso" type="number" min="0" max="200" value="20"></label>
+        <p class="dica">Se a impressão sair cortada ou com lixo, diminua o pacote ou aumente a pausa.</p>
+      </details>
+    </section>
+
+    <section>
+      <h2>Log</h2>
+      <progress id="progresso" value="0" max="1"></progress>
+      <ol id="log" class="mono"></ol>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
