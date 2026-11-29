@@ -1,5 +1,5 @@
 // sw.js — cache do app para abrir offline (a impressão em si não precisa de internet).
-const VERSAO = "sonhogelado-loja-v1";
+const VERSAO = "sonhogelado-loja-v2";
 const ARQUIVOS = [
   "./", "manifest.json",
   "../style.css", "../cardapio.json",

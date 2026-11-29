@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   codificar, decodificar, reprecificar, mensagemParaLoja, lerMensagem, numeroWhatsApp, normalizarCardapioPublico,
+  codigoLink, lerCodigoLink, acharCodigoLink,
 } from "../js/pedidoweb.js";
 import { CARDAPIO_EXEMPLO, LOJA_PADRAO, calcularTotais } from "../js/pedido.js";
 
@@ -78,6 +79,39 @@ test("reprecificar acha o tamanho pelo nome se o id mudou", () => {
   const p = pedidoCliente({ itens: [{ ...pedidoCliente().itens[0], tamanhoId: "antigo" }] });
   const { avisos } = reprecificar(p, CARDAPIO_EXEMPLO);
   assert.equal(avisos.length, 0);
+});
+
+test("link curto: só letras/números, ida e volta com acentos", async () => {
+  const cod = await codigoLink(pedidoCliente());
+  assert.match(cod, /^[0-9A-Za-z]+-[0-9A-F]{4}$/, "nada de _ * ~ que o WhatsApp formata");
+  const d = await lerCodigoLink(cod);
+  assert.equal(d.cliente.nome, "João Ação");
+  assert.equal(d.cliente.endereco, "Rua São José, 12 ap 3");
+  assert.equal(d.itens[0].tamanhoId, "t500");
+  assert.deepEqual(d.itens[0].complementos, ["Granola", "Paçoca"]);
+  assert.equal(d.trocoPara, "100");
+});
+
+test("link curto: comprimido fica menor que o formato antigo", async () => {
+  const grande = pedidoCliente({ itens: Array.from({ length: 6 }, () => pedidoCliente().itens[0]) });
+  assert.ok((await codigoLink(grande)).length < codificar(grande).length);
+});
+
+test("link curto: cortado ou alterado é detectado", async () => {
+  const cod = await codigoLink(pedidoCliente());
+  await assert.rejects(lerCodigoLink(cod.slice(0, -1)), /incompleto/);
+  await assert.rejects(lerCodigoLink(cod.slice(0, 20) + cod.slice(21)), /incompleto|danificado/);
+  const [dados] = cod.split("-");
+  const trocado = (dados[5] === "a" ? "b" : "a");
+  await assert.rejects(lerCodigoLink(dados.slice(0, 5) + trocado + dados.slice(6) + "-" + cod.split("-")[1]), /incompleto|danificado/);
+});
+
+test("acha o link dentro da mensagem colada (mesmo sem formatação)", async () => {
+  const cod = await codigoLink(pedidoCliente());
+  const msg = mensagemParaLoja(pedidoCliente(), LOJA_PADRAO, "https://x.github.io/sonhogelado/loja/#p=" + cod).replace(/\*/g, "");
+  assert.equal(acharCodigoLink(msg), cod);
+  assert.equal(acharCodigoLink("sem link aqui"), null);
+  assert.equal(lerMensagem(msg).itens.length, 1, "o texto continua legível pelo leitor");
 });
 
 test("mensagem para a loja: legível e sem link", () => {

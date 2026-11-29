@@ -71,7 +71,22 @@ def main():
         assert url.startswith("https://wa.me/5532988976551?text="), url
         msg = unquote(url.split("text=", 1)[1])
         assert "*Nome:* João Ação" in msg and "*Total: R$ 53,00*" in msg, msg
-        assert "http" not in msg and "importar" not in msg, "a mensagem do cliente não pode ter link"
+        link = re.search(r"Pedido para a loja: (http\S+)$", msg).group(1)
+        assert "/loja/#p=" in link and not re.search(r"[_*~`]", link), link
+
+        # loja toca no link da mensagem -> pedido abre preenchido
+        loja = ctx.new_page()
+        loja.on("pageerror", lambda e: erros.append(str(e)))
+        loja.goto(link)
+        loja.wait_for_selector("#avisoImport:not([hidden])")
+        assert "João Ação" in loja.inner_text("#avisoImport")
+        assert loja.inner_text("#barraValor") == "R$ 53,00", loja.inner_text("#barraValor")
+        assert "#p=" not in loja.url
+        # link cortado no meio do caminho
+        loja.goto(link[:-3])
+        loja.wait_for_selector("#toast:not([hidden])")
+        assert "incompleto" in loja.inner_text("#toast"), loja.inner_text("#toast")
+        loja.close()
 
         # loja recebe pelo "Compartilhar" do Android (share target -> ?texto=...)
         # com preço do 500 ml alterado no app, para provar que vale o preço da loja

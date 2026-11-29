@@ -1,6 +1,6 @@
 // pedir.js — cardápio digital do cliente: monta o pedido e envia pelo WhatsApp da loja.
 import { brl, subtotalItem, calcularTotais, validarItem } from "./pedido.js";
-import { mensagemParaLoja, normalizarCardapioPublico } from "./pedidoweb.js";
+import { mensagemParaLoja, normalizarCardapioPublico, codigoLink } from "./pedidoweb.js";
 
 const $ = (id) => document.getElementById(id);
 let cardapio;
@@ -201,7 +201,7 @@ $("pendVoltar").addEventListener("click", () => {
   $("btnAddItem").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
-function enviar() {
+async function enviar() {
   lerDados();
   if (!pedido.itens.length) return toast("Adicione pelo menos um açaí.", true);
   if (!pedido.cliente.nome) { $("cliNome").focus(); return toast("Informe seu nome.", true); }
@@ -210,7 +210,9 @@ function enviar() {
   if (pedido.pagamento === "dinheiro" && pedido.trocoPara && Number(pedido.trocoPara) < t.total) {
     return toast("O valor do troco é menor que o total.", true);
   }
-  const msg = mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega });
+  let link = "";
+  try { link = new URL("loja/#p=" + await codigoLink(pedido), location.href).href; } catch { /* navegador antigo: vai só o texto */ }
+  const msg = mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega }, link);
   location.href = `https://wa.me/${cardapio.loja.whatsapp}?text=${encodeURIComponent(msg)}`;
 }
 

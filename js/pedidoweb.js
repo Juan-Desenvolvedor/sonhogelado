@@ -4,6 +4,7 @@
 // os preços pelo próprio cardápio: o que vem do cliente nunca define o valor cobrado.
 // `codificar`/`decodificar` ficam para links #importar antigos.
 import { brl, subtotalItem, calcularTotais, PAGAMENTOS } from "./pedido.js";
+import { crc16 } from "./pix.js";
 
 const VERSAO = 1;
 const MAX_ITENS = 30;
@@ -116,10 +117,11 @@ export function reprecificar(cru, cardapio) {
 }
 
 /**
- * Mensagem que o cliente manda para a loja. É só texto legível (sem link) e cada
- * linha tem um rótulo fixo, para o app da loja conseguir ler de volta com `lerMensagem`.
+ * Mensagem que o cliente manda para a loja: texto legível com rótulos fixos (o app
+ * consegue ler de volta com `lerMensagem`) e, no fim, o link curto para a loja abrir
+ * o pedido com um toque.
  */
-export function mensagemParaLoja(p, loja) {
+export function mensagemParaLoja(p, loja, linkLoja = "") {
   const t = calcularTotais({ ...p, taxaEntrega: p.entrega ? loja.taxaEntrega : 0 });
   const l = [`*Pedido — ${loja.nome}*`, ""];
   if (p.cliente.nome) l.push(`*Nome:* ${p.cliente.nome}`);
@@ -145,6 +147,7 @@ export function mensagemParaLoja(p, loja) {
   if (p.pagamento === "dinheiro" && t.trocoPara) pg += ` (troco para ${brl(t.trocoPara)})`;
   l.push(pg);
   if (p.obs) l.push(`*Observação:* ${p.obs}`);
+  if (linkLoja) l.push("", `Pedido para a loja: ${linkLoja}`);
   return l.join("\n");
 }
 
@@ -232,3 +235,75 @@ export function normalizarCardapioPublico(c) {
     adicionais: (c.adicionais || []).map((a) => ({ nome: txt(a.nome, 60), preco: numero(a.preco) })).filter((a) => a.nome),
   };
 }
+
+// ======================================================================
+// Link curto e "à prova de WhatsApp" para a loja abrir o pedido com um toque.
+// Formato: …/loja/#p=<base62>-<CRC16>
+//  - base62 (só letras e números): o WhatsApp não tem como aplicar *negrito*,
+//    _itálico_ ou ~riscado~ no meio do código;
+//  - JSON comprimido (deflate-raw) para o link ficar curto;
+//  - CRC16 no final: se o link chegar cortado ou alterado, o app avisa.
+// ======================================================================
+
+const B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+function bytesParaBase62(bytes) {
+  // prefixo 0x01 preserva zeros à esquerda
+  let n = 1n;
+  for (const b of bytes) n = (n << 8n) | BigInt(b);
+  let s = "";
+  while (n > 0n) { s = B62[Number(n % 62n)] + s; n /= 62n; }
+  return s;
+}
+
+function base62ParaBytes(s) {
+  let n = 0n;
+  for (const ch of s) {
+    const v = B62.indexOf(ch);
+    if (v < 0) throw new Error("caractere inválido");
+    n = n * 62n + BigInt(v);
+  }
+  const out = [];
+  while (n > 1n) { out.unshift(Number(n & 0xffn)); n >>= 8n; }
+  if (n !== 1n) throw new Error("prefixo inválido");
+  return Uint8Array.from(out);
+}
+
+async function transformar(bytes, stream) {
+  const resp = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+  return new Uint8Array(await resp.arrayBuffer());
+}
+
+/** Pedido → código do link (assíncrono por causa da compressão). */
+export async function codigoLink(p) {
+  const json = new TextEncoder().encode(deBase64UrlParaTexto(codificar(p)));
+  const comprimido = await transformar(json, new CompressionStream("deflate-raw"));
+  const dados = bytesParaBase62(comprimido);
+  return `${dados}-${crc16(dados)}`;
+}
+
+/** Código do link → pedido cru (mesmo formato de `decodificar`). */
+export async function lerCodigoLink(codigo) {
+  const m = String(codigo).match(/^([0-9A-Za-z]+)-([0-9A-F]{4})$/);
+  if (!m || crc16(m[1]) !== m[2]) {
+    throw new Error("O link do pedido chegou incompleto. Use Colar pedido do WhatsApp com a mensagem inteira.");
+  }
+  let texto;
+  try {
+    const bytes = await transformar(base62ParaBytes(m[1]), new DecompressionStream("deflate-raw"));
+    texto = new TextDecoder().decode(bytes);
+  } catch {
+    throw new Error("O link do pedido está danificado. Use Colar pedido do WhatsApp.");
+  }
+  return decodificar(paraBase64UrlDeTexto(texto));
+}
+
+/** Acha o link do pedido dentro de um texto (mensagem colada/compartilhada). */
+export function acharCodigoLink(texto) {
+  const m = String(texto || "").match(/#p=([0-9A-Za-z]+-[0-9A-F]{4})/);
+  return m ? m[1] : null;
+}
+
+// reaproveita o JSON compacto de `codificar` sem o base64 intermediário
+function deBase64UrlParaTexto(s) { return deBase64Url(s); }
+function paraBase64UrlDeTexto(t) { return paraBase64Url(t); }
