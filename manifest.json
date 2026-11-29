@@ -1,12 +1,13 @@
 {
-  "name": "Térmica 58 — Impressora de recibos",
-  "short_name": "Térmica 58",
-  "description": "Controle da impressora térmica 58 mm (POS-5890U) via Bluetooth pelo celular.",
+  "name": "Sonho Gelado Açaí — Pedidos",
+  "short_name": "Sonho Gelado",
+  "description": "Pedidos de delivery e impressão de comandas e recibos da Sonho Gelado Açaí.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#111418",
-  "theme_color": "#111418",
+  "orientation": "portrait",
+  "background_color": "#faf6f0",
+  "theme_color": "#7b024d",
   "lang": "pt-BR",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

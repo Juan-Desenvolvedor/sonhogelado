@@ -74,3 +74,8 @@ test("modelos geram bytes e começam pelo init", () => {
     assert.deepEqual([...b.slice(0, 7)], [0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 16]);
   }
 });
+
+test("quebra de linha mantém o recuo inicial", () => {
+  const l = quebrarLinhas("  " + "abc ".repeat(12).trim());
+  assert.ok(l.length > 1 && l.every((x) => x.startsWith("  ") && x.length <= COLUNAS));
+});

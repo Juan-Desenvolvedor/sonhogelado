@@ -1,15 +1,20 @@
-# CLAUDE.md — Térmica 58 PWA
+# CLAUDE.md — Sonho Gelado Açaí (app de pedidos)
 
-PWA em JavaScript puro (ES modules, sem build) para imprimir via Web Bluetooth numa térmica 58 mm ESC/POS.
+PWA em JavaScript puro (ES modules, sem build) para registrar pedidos de açaí (WhatsApp/iFood/balcão)
+e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona da loja, no celular Android.
 
 ## Comandos
 - Testes: `npm test` (node --test, Node 20+)
+- E2E: `python3 -m http.server 8765 &` e `python3 tests/e2e.py` (Playwright, Bluetooth simulado)
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
 - `js/escpos.js`: puro, sem DOM. Toda lógica de bytes fica aqui e precisa de teste em `tests/`.
 - `js/ble.js`: só transporte (Bluetooth). Não monta comandos ESC/POS.
-- `js/modelos.js`: layouts de impressão, usando o builder `EscPos`.
+- `js/pix.js`: BR Code Pix (puro, testado contra o exemplo do Bacen).
+- `js/pedido.js`: regras do pedido, vias de impressão, WhatsApp, fechamento (puro).
+- `js/store.js`: localStorage + backup; `normalizar()` valida tudo que entra.
+- `js/modelos.js`: páginas de teste da impressora.
 - `js/app.js`: só a ligação com a interface.
 
 ## Regras da impressora
@@ -21,3 +26,5 @@ PWA em JavaScript puro (ES modules, sem build) para imprimir via Web Bluetooth n
 ## Convenções
 - Código e mensagens em português; nada de `innerHTML` com dados externos (use `textContent`).
 - Ao adicionar um arquivo novo, inclua-o na lista `ARQUIVOS` do `sw.js` e incremente `VERSAO`.
+- Interface pensada para uso rápido: botões grandes (≥ 44 px), poucas telas, nada de jargão.
+- Valores em reais como número; sempre arredondar em centavos (`arred`).

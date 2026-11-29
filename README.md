@@ -1,73 +1,67 @@
-# Térmica 58 — PWA para impressora térmica via Bluetooth
+# Sonho Gelado Açaí — App de pedidos com impressora térmica
 
-App web instalável (PWA) para controlar pelo celular Android uma impressora térmica de recibos 58 mm
-(**POS-5890U / firmware 58-LL**, ESC/POS, USB + Bluetooth 3.0/4.0) usando **Web Bluetooth (BLE)**.
-Não precisa de loja de apps nem de SDK nativo: é só HTML, CSS e JavaScript puro.
+![testes](https://github.com/Juan-Desenvolvedor/termica-58/actions/workflows/testes.yml/badge.svg)
+
+PWA (app web instalável) para a **Sonho Gelado Açaí** (Juiz de Fora) registrar pedidos de delivery do
+WhatsApp e do iFood e imprimir comandas e recibos numa **impressora térmica 58 mm via Bluetooth**,
+direto do celular Android. Não usa servidor, loja de apps nem dependências: é HTML, CSS e JavaScript puro.
+
+**App:** https://juan-desenvolvedor.github.io/termica-58/
 
 ## Funções
 
-- Conexão BLE com **descoberta automática** da característica de escrita (não precisa saber o UUID)
-- Texto livre com alinhamento, negrito e fonte grande, com quebra automática em 32 colunas
-- **Acentos do português** corretos (desliga o modo chinês e usa a CodePage 16 / Windows-1252)
-- QR Code nativo (`GS ( k`) e código de barras CODE128
-- Impressão de **imagem/logo** com dithering Floyd–Steinberg e prévia de como vai sair
-- Testes rápidos: acentos, recibo de exemplo, régua de 32 colunas
-- Envio em pacotes com fila, para não perder dados no BLE
-- Funciona offline depois de aberta a primeira vez (service worker)
+- **Montar o açaí com toques:** tamanho, complementos grátis (com limite por copo), adicionais pagos, quantidade e observação.
+- **Pedido completo:** cliente, telefone, entrega ou retirada, bairro, taxa de entrega, Pix, dinheiro com troco ou cartão.
+- **Duas vias impressas:**
+  - *Montagem (cozinha):* letras grandes, só o que precisa para montar o copo, sem preços.
+  - *Entrega:* logo da loja, endereço, itens, total, troco e **QR Code Pix com o valor exato**.
+- **Pedidos do iFood:** comanda de montagem com o número do pedido, sem duplicar a cobrança.
+- **Confirmação no WhatsApp:** um toque abre a conversa com o cliente e o resumo do pedido já escrito, incluindo o Pix copia e cola.
+- **Pedidos do dia:** reimpressão, cancelamento, total vendido por forma de pagamento e **fechamento do caixa impresso**.
+- **Ajustes:** dados da loja, chave Pix, taxa de entrega, logo, **cardápio editável** e backup/restauração em JSON.
+- **Impressora:** descoberta automática do Bluetooth, reconexão automática e testes de impressão.
+- Funciona offline depois da primeira abertura.
 
 ## Como usar
 
-1. Publique a pasta em HTTPS. O Web Bluetooth só funciona em contexto seguro. O jeito mais fácil é o
-   **GitHub Pages**: suba o repositório e ative em *Settings → Pages → Deploy from branch*.
-2. No Android, abra o link no **Chrome**, com Bluetooth e localização ligados.
-3. Toque em **Conectar impressora** e escolha `BLUETOOTH PRINTER` (ou o nome que aparecer).
-4. Rode o teste de **Acentos** primeiro.
-5. Para instalar como app, use *menu ⋮ → Adicionar à tela inicial*.
+1. Abra o link no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
+2. Toque em **🖨️ Conectar** (no topo) e escolha `BLUETOOTH PRINTER`.
+3. Em **Ajustes → Cardápio**, cadastre os tamanhos, complementos e adicionais.
+4. Faça um pedido de teste em **Ajustes → Impressora → Pedido de exemplo**.
 
-## Estrutura
+Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de vez em quando.
+
+## Arquitetura
 
 ```
-index.html        interface
-style.css         estilos (mobile first, tema escuro)
-js/escpos.js      gerador de comandos ESC/POS (puro, testado)
-js/modelos.js     páginas de teste e recibo de exemplo
-js/ble.js         conexão Web Bluetooth, descoberta e envio em pacotes
-js/app.js         liga a interface aos módulos
-sw.js             cache offline
-tests/            testes unitários (node --test)
+js/escpos.js   gerador de comandos ESC/POS (texto em Windows-1252, QR, raster, dithering)
+js/pix.js      BR Code do Pix (EMV + CRC16-CCITT), normalização de chave
+js/pedido.js   regras do pedido, totais, troco, vias de impressão, mensagem WhatsApp, fechamento
+js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
+js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão
+js/app.js      interface
 ```
+
+Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados sem navegador.
 
 ## Testes
 
 ```bash
-npm test
+npm test                                   # 40 testes unitários (node --test)
+python3 -m http.server 8765 &
+python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 ```
 
-## Detalhes da impressora (autoteste)
+O CRC do Pix é validado contra o exemplo oficial do manual do BR Code do Banco Central.
 
-| Item | Valor |
-|---|---|
-| Padrão de comandos | Epson ESC/POS |
-| Largura | 384 pontos/linha (48 mm, 203 dpi) |
-| Colunas | 32 (fonte A) |
-| Velocidade | 70 mm/s |
-| CodePage | 16 = WPC1252 |
-| Interface | USB + Bluetooth 3.0 (SPP) e 4.0 (BLE) |
+## Impressora
 
-## Problemas comuns
-
-- **A impressora não aparece na lista:** desfaça o pareamento dela nas configurações de Bluetooth do
-  Android e tente de novo, e confira se a localização está ligada.
-- **"Nenhuma característica de escrita":** no nRF Connect, conecte e veja na aba *CLIENT* o UUID do
-  serviço que tem WRITE. Depois adicione esse UUID em `SERVICOS_CONHECIDOS` (`js/ble.js`).
-- **Impressão cortada ou com caracteres estranhos:** em *Ajustes de envio*, diminua o tamanho do pacote
-  (por exemplo, 50) ou aumente a pausa (por exemplo, 40 ms).
+POS-5890U (firmware 58-LL): ESC/POS Epson, 384 pontos/linha (32 colunas), CodePage 16 (WPC1252),
+USB + Bluetooth 3.0/4.0. Todo trabalho começa com `ESC @`, `FS .` (desliga o modo chinês) e `ESC t 16`.
 
 ## Próximos passos
 
-- Modelos de recibo salvos (localStorage) e histórico de impressões
-- Receber texto pelo botão "Compartilhar" do Android (Web Share Target)
-- QR Code em imagem, para impressoras sem `GS ( k`
-- App nativo com SPP, para imprimir imagens mais rápido
+- Integração oficial com a API do iFood (backend Flask) para receber os pedidos automaticamente
+- Receber pedidos pelo botão "Compartilhar" do Android
 
 Licença MIT.

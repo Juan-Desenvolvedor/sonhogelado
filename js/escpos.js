@@ -33,7 +33,14 @@ export function encodeCp1252(texto) {
 /** Quebra o texto em linhas de no máximo `colunas`, respeitando palavras. */
 export function quebrarLinhas(texto, colunas = COLUNAS) {
   const linhas = [];
-  for (const paragrafo of texto.split("\n")) {
+  for (const bruto of texto.split("\n")) {
+    // mantém o recuo inicial ("  + Granola") em todas as linhas do parágrafo
+    const recuo = bruto.match(/^ */)[0].slice(0, Math.floor(colunas / 2));
+    if (recuo) {
+      linhas.push(...quebrarLinhas(bruto.trimStart(), colunas - recuo.length).map((l) => recuo + l));
+      continue;
+    }
+    const paragrafo = bruto;
     let atual = "";
     for (const palavra of paragrafo.split(/ +/)) {
       let p = palavra;

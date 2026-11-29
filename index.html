@@ -3,94 +3,216 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111418">
-  <title>Térmica 58</title>
+  <meta name="theme-color" content="#7b024d">
+  <title>Sonho Gelado — Pedidos</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>Térmica 58</h1>
-    <span id="status" class="status off">Desconectada</span>
+  <header class="topo">
+    <img src="icons/icon-192.png" alt="" class="topo-logo">
+    <div class="topo-titulo">
+      <strong id="nomeLoja">Sonho Gelado</strong>
+      <span>Pedidos</span>
+    </div>
+    <button id="statusImp" class="chip-imp off" type="button" aria-live="polite">🖨️ Conectar</button>
   </header>
 
+  <p id="aviso" class="aviso" hidden>
+    Este navegador não tem Bluetooth. Abra no <b>Chrome do Android</b>.
+  </p>
+
   <main>
-    <p id="aviso" class="aviso" hidden>
-      Este navegador não tem Web Bluetooth. Use o Chrome no Android, com o site aberto em HTTPS.
-    </p>
-
-    <section>
-      <h2>Conexão</h2>
-      <div class="linha">
-        <button id="btnConectar" class="primario">Conectar impressora</button>
-        <button id="btnDesconectar" disabled>Desconectar</button>
-      </div>
-      <details>
-        <summary>Serviços encontrados</summary>
-        <ul id="uuids" class="mono"></ul>
-      </details>
-    </section>
-
-    <section>
-      <h2>Testes rápidos</h2>
-      <div class="grade">
-        <button data-teste="acentos">Acentos</button>
-        <button data-teste="recibo">Recibo exemplo</button>
-        <button data-teste="qr">QR Code</button>
-        <button data-teste="barras">Código de barras</button>
-        <button data-teste="avancar">Avançar papel</button>
-        <button data-teste="regua">Régua 32 col.</button>
-      </div>
-    </section>
-
-    <section>
-      <h2>Texto livre</h2>
-      <textarea id="texto" rows="5" placeholder="Digite o que vai imprimir…"></textarea>
-      <div class="linha">
-        <label>Alinhar
-          <select id="alinhar">
-            <option value="0">Esquerda</option>
-            <option value="1">Centro</option>
-            <option value="2">Direita</option>
-          </select>
+    <!-- ===================== NOVO PEDIDO ===================== -->
+    <section id="tela-novo" class="tela ativa" aria-label="Novo pedido">
+      <div class="cartao">
+        <div class="segmento" id="origem" role="radiogroup" aria-label="Origem do pedido">
+          <button type="button" data-v="whatsapp" class="sel">WhatsApp</button>
+          <button type="button" data-v="ifood">iFood</button>
+          <button type="button" data-v="balcao">Balcão</button>
+        </div>
+        <label id="campoIfood" hidden>Nº do pedido no iFood
+          <input id="codigoIfood" inputmode="numeric" placeholder="Ex.: 4821">
         </label>
-        <label class="check"><input type="checkbox" id="negrito"> Negrito</label>
-        <label class="check"><input type="checkbox" id="duplo"> Grande</label>
       </div>
-      <button id="btnTexto" class="primario largo">Imprimir texto</button>
+
+      <div class="cartao">
+        <h2>Montar açaí</h2>
+        <div id="tamanhos" class="grade-tam"></div>
+        <div class="sub">
+          <h3>Complementos <span id="contComp" class="contador"></span></h3>
+          <div id="complementos" class="chips"></div>
+        </div>
+        <div class="sub">
+          <h3>Adicionais</h3>
+          <div id="adicionais" class="chips"></div>
+        </div>
+        <div class="linha">
+          <div class="stepper" aria-label="Quantidade">
+            <button type="button" id="qtdMenos" aria-label="Diminuir">−</button>
+            <span id="qtd">1</span>
+            <button type="button" id="qtdMais" aria-label="Aumentar">+</button>
+          </div>
+          <input id="obsItem" placeholder="Obs. do copo (ex.: sem banana)" class="flex1">
+        </div>
+        <button type="button" id="btnAddItem" class="btn pri largo">Adicionar ao pedido</button>
+      </div>
+
+      <div class="cartao" id="cartaoCarrinho" hidden>
+        <h2>Itens do pedido</h2>
+        <ul id="carrinho" class="carrinho"></ul>
+      </div>
+
+      <div class="cartao" id="cartaoCliente">
+        <h2>Cliente</h2>
+        <label>Nome <input id="cliNome" autocomplete="off"></label>
+        <label>Telefone / WhatsApp <input id="cliTel" inputmode="tel" autocomplete="off" placeholder="(32) 9 9999-9999"></label>
+        <div class="segmento" id="tipoEntrega">
+          <button type="button" data-v="entrega" class="sel">Entrega</button>
+          <button type="button" data-v="retirada">Retirada</button>
+        </div>
+        <div id="camposEndereco">
+          <label>Endereço <input id="cliEnd" autocomplete="off" placeholder="Rua, número, complemento"></label>
+          <label>Bairro <input id="cliBairro" autocomplete="off"></label>
+          <label>Referência <input id="cliRef" autocomplete="off"></label>
+          <label>Taxa de entrega (R$) <input id="taxa" type="number" inputmode="decimal" step="0.5" min="0"></label>
+        </div>
+      </div>
+
+      <div class="cartao" id="cartaoPagamento">
+        <h2>Pagamento</h2>
+        <div class="segmento" id="pagamento">
+          <button type="button" data-v="pix" class="sel">Pix</button>
+          <button type="button" data-v="dinheiro">Dinheiro</button>
+          <button type="button" data-v="cartao">Cartão</button>
+        </div>
+        <label id="campoTroco" hidden>Troco para (R$)
+          <input id="trocoPara" type="number" inputmode="decimal" min="0" placeholder="Ex.: 50">
+        </label>
+        <p id="infoTroco" class="dica"></p>
+      </div>
+
+      <div class="cartao">
+        <label>Observação do pedido <input id="obsPedido" placeholder="Ex.: interfone quebrado, ligar"></label>
+      </div>
+      <div class="espaco-barra"></div>
     </section>
 
-    <section>
-      <h2>QR Code</h2>
-      <input id="qrDados" type="text" placeholder="Link, chave Pix, texto…">
-      <label>Tamanho <input id="qrTam" type="range" min="3" max="10" value="6"></label>
-      <button id="btnQr" class="primario largo">Imprimir QR</button>
+    <!-- ===================== PEDIDOS DO DIA ===================== -->
+    <section id="tela-pedidos" class="tela" aria-label="Pedidos">
+      <div class="cartao resumo">
+        <div class="linha entre">
+          <input type="date" id="dataFiltro">
+          <button type="button" id="btnFechamento" class="btn">🧾 Fechamento</button>
+        </div>
+        <div class="kpis">
+          <div><span id="kpiQtd">0</span><small>pedidos</small></div>
+          <div><span id="kpiTotal">R$ 0,00</span><small>vendido</small></div>
+        </div>
+        <p id="kpiDetalhe" class="dica"></p>
+      </div>
+      <ul id="listaPedidos" class="lista-pedidos"></ul>
+      <p id="semPedidos" class="vazio">Nenhum pedido neste dia.</p>
     </section>
 
-    <section>
-      <h2>Imagem / logo</h2>
-      <input id="imgArquivo" type="file" accept="image/*">
-      <label>Brilho (limiar) <input id="imgLimiar" type="range" min="60" max="200" value="128"></label>
-      <canvas id="previa" width="384" height="1" hidden></canvas>
-      <button id="btnImg" class="primario largo" disabled>Imprimir imagem</button>
-    </section>
-
-    <section>
-      <details>
-        <summary>Ajustes de envio</summary>
-        <label>Bytes por pacote <input id="chunk" type="number" min="20" max="512" value="100"></label>
-        <label>Pausa entre pacotes (ms) <input id="atraso" type="number" min="0" max="200" value="20"></label>
-        <p class="dica">Se a impressão sair cortada ou com lixo, diminua o pacote ou aumente a pausa.</p>
+    <!-- ===================== AJUSTES ===================== -->
+    <section id="tela-ajustes" class="tela" aria-label="Ajustes">
+      <details class="cartao" open>
+        <summary>🖨️ Impressora</summary>
+        <div class="linha">
+          <button type="button" id="btnConectar" class="btn pri">Conectar impressora</button>
+          <button type="button" id="btnDesconectar" class="btn">Desconectar</button>
+        </div>
+        <div class="grade2">
+          <button type="button" class="btn" data-teste="acentos">Teste de acentos</button>
+          <button type="button" class="btn" data-teste="exemplo">Pedido de exemplo</button>
+          <button type="button" class="btn" data-teste="regua">Régua 32 col.</button>
+          <button type="button" class="btn" data-teste="avancar">Avançar papel</button>
+        </div>
+        <details class="interno">
+          <summary>Avançado</summary>
+          <label>Bytes por pacote <input id="chunk" type="number" min="20" max="512" value="100"></label>
+          <label>Pausa entre pacotes (ms) <input id="atraso" type="number" min="0" max="200" value="20"></label>
+          <p class="dica">Se a impressão sair cortada, diminua o pacote ou aumente a pausa.</p>
+          <ul id="uuids" class="mono"></ul>
+          <ol id="log" class="mono log"></ol>
+        </details>
       </details>
-    </section>
 
-    <section>
-      <h2>Log</h2>
-      <progress id="progresso" value="0" max="1"></progress>
-      <ol id="log" class="mono"></ol>
+      <details class="cartao">
+        <summary>🏪 Loja e Pix</summary>
+        <label>Nome da loja <input id="cfgNome"></label>
+        <label>Telefone <input id="cfgTel" inputmode="tel"></label>
+        <label>Endereço (aparece no recibo) <input id="cfgEnd"></label>
+        <label>Cidade <input id="cfgCidade"></label>
+        <label>Mensagem no fim do recibo <input id="cfgRodape"></label>
+        <label>Chave Pix <input id="cfgPix"></label>
+        <label>Nome do recebedor no Pix <input id="cfgPixNome"></label>
+        <label>Taxa de entrega padrão (R$) <input id="cfgTaxa" type="number" inputmode="decimal" step="0.5" min="0"></label>
+        <label class="check"><input type="checkbox" id="cfgMontagem"> Imprimir via da montagem (cozinha)</label>
+        <label class="check"><input type="checkbox" id="cfgLogo"> Imprimir logo no recibo</label>
+        <div class="logo-box">
+          <canvas id="previaLogo" width="1" height="1"></canvas>
+          <div>
+            <label class="btn arquivo">Trocar logo<input type="file" id="cfgLogoArq" accept="image/*" hidden></label>
+            <button type="button" id="cfgLogoPadrao" class="btn">Logo original</button>
+          </div>
+        </div>
+        <button type="button" id="btnSalvarLoja" class="btn pri largo">Salvar dados da loja</button>
+      </details>
+
+      <details class="cartao">
+        <summary>🍧 Cardápio</summary>
+        <h3>Tamanhos</h3>
+        <p class="dica">Nome, preço e quantos complementos grátis.</p>
+        <div id="edTamanhos"></div>
+        <button type="button" id="addTamanho" class="btn">+ Tamanho</button>
+        <h3>Complementos grátis</h3>
+        <p class="dica">Um por linha.</p>
+        <textarea id="edComplementos" rows="8"></textarea>
+        <h3>Adicionais pagos</h3>
+        <div id="edAdicionais"></div>
+        <button type="button" id="addAdicional" class="btn">+ Adicional</button>
+        <button type="button" id="btnSalvarCardapio" class="btn pri largo">Salvar cardápio</button>
+      </details>
+
+      <details class="cartao">
+        <summary>💾 Backup</summary>
+        <p class="dica">Os pedidos ficam só neste celular. Faça backup de vez em quando.</p>
+        <div class="linha">
+          <button type="button" id="btnExportar" class="btn">Baixar backup</button>
+          <label class="btn arquivo">Restaurar backup<input type="file" id="arqImportar" accept="application/json,.json" hidden></label>
+        </div>
+      </details>
     </section>
   </main>
+
+  <!-- barra fixa do novo pedido -->
+  <div id="barraTotal" class="barra-total">
+    <div><small id="barraQtd">0 itens</small><strong id="barraValor">R$ 0,00</strong></div>
+    <button type="button" id="btnFinalizar" class="btn pri">Salvar e imprimir</button>
+  </div>
+
+  <nav class="abas" aria-label="Navegação">
+    <button type="button" data-tela="novo" class="sel">➕<span>Novo pedido</span></button>
+    <button type="button" data-tela="pedidos">📋<span>Pedidos</span></button>
+    <button type="button" data-tela="ajustes">⚙️<span>Ajustes</span></button>
+  </nav>
+
+  <dialog id="dlgPedido">
+    <h2 id="dlgTitulo">Pedido salvo</h2>
+    <p id="dlgTexto"></p>
+    <div class="dlg-botoes">
+      <a id="dlgWhats" class="btn whats" target="_blank" rel="noopener">Enviar confirmação no WhatsApp</a>
+      <button type="button" id="dlgCopiar" class="btn">Copiar mensagem</button>
+      <button type="button" id="dlgReimprimir" class="btn">Imprimir de novo</button>
+      <button type="button" id="dlgFechar" class="btn pri">Novo pedido</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <script type="module" src="js/app.js"></script>
 </body>

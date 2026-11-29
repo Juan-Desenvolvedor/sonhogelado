@@ -1,178 +1,603 @@
-// app.js — liga a interface ao Bluetooth e ao gerador ESC/POS.
+// app.js — interface do app de pedidos da Sonho Gelado Açaí.
 import { EscPos, ditherFloydSteinberg, LARGURA_PONTOS } from "./escpos.js";
 import { Impressora } from "./ble.js";
-import * as modelos from "./modelos.js";
+import { testeAcentos, testeRegua } from "./modelos.js";
+import {
+  ORIGENS, PAGAMENTOS, brl, subtotalItem, calcularTotais, validarItem, validarPedido,
+  viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
+} from "./pedido.js";
+import { Store, hojeISO } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
+const store = new Store();
 const imp = new Impressora();
-let imagemCarregada = null; // HTMLImageElement
-let rasterAtual = null;     // { pixels, largura, altura }
+const loja = () => store.estado.loja;
+const cardapio = () => store.estado.cardapio;
 
-// ---------- log e status ----------
+/** Cria elemento com segurança (texto sempre via textContent/append, nunca innerHTML). */
+function h(tag, props = {}, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "dataset") Object.assign(e.dataset, v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e[k] = v;
+  }
+  for (const f of filhos.flat()) if (f != null && f !== false) e.append(f.nodeType ? f : String(f));
+  return e;
+}
+
+const num = (v) => {
+  const n = parseFloat(String(v).replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+};
+
+// ======================================================================
+// Avisos e log
+// ======================================================================
+let toastTimer;
+function toast(msg, erro = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (erro ? " erro" : "");
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, erro ? 4500 : 2500);
+}
+
 function log(msg, erro = false) {
-  const li = document.createElement("li");
-  li.textContent = `${new Date().toLocaleTimeString("pt-BR")} ${msg}`;
-  if (erro) li.className = "erro";
+  const li = h("li", { class: erro ? "erro" : "" }, `${new Date().toLocaleTimeString("pt-BR")} ${msg}`);
   $("log").prepend(li);
+  while ($("log").children.length > 60) $("log").lastChild.remove();
 }
 
-function status(texto, classe) {
-  const s = $("status");
-  s.textContent = texto;
-  s.className = `status ${classe}`;
+// ======================================================================
+// Impressora
+// ======================================================================
+function statusImp(texto, classe) {
+  const b = $("statusImp");
+  b.textContent = "🖨️ " + texto;
+  b.className = "chip-imp " + classe;
 }
 
-function atualizarBotoes() {
-  const ok = imp.conectada;
-  $("btnDesconectar").disabled = !ok;
-  $("btnConectar").textContent = ok ? "Trocar impressora" : "Conectar impressora";
-  $("btnImg").disabled = !rasterAtual;
+function atualizarStatus() {
+  if (imp.conectada) statusImp("Pronta", "on");
+  else statusImp(imp.device ? "Reconectar" : "Conectar", "off");
 }
 
 imp.addEventListener("log", (e) => log(e.detail));
 imp.addEventListener("conectada", () => {
-  status(imp.device.name || "Conectada", "on");
+  atualizarStatus();
   const ul = $("uuids");
-  ul.replaceChildren();
-  for (const d of imp.descobertos) {
-    const li = document.createElement("li");
-    li.textContent = `${d.servico} → ${d.caracteristica} [${d.props}]`;
-    ul.append(li);
-  }
-  atualizarBotoes();
+  ul.replaceChildren(...imp.descobertos.map((d) => h("li", {}, `${d.servico} → ${d.caracteristica} [${d.props}]`)));
 });
-imp.addEventListener("desconectada", () => {
-  status("Desconectada", "off");
-  log("Impressora desconectou.", true);
-  atualizarBotoes();
-});
-imp.addEventListener("progresso", (e) => {
-  $("progresso").max = e.detail.total;
-  $("progresso").value = e.detail.enviados;
-});
+imp.addEventListener("desconectada", () => { atualizarStatus(); log("Impressora desconectou.", true); });
 
-// ---------- impressão ----------
-async function imprimir(bytes) {
+async function garantirConexao() {
+  if (imp.conectada) return;
+  statusImp("Conectando…", "busy");
+  if (imp.device) await imp.conectar();
+  else await imp.escolher(); // precisa ser chamado direto do toque (gesto do usuário)
+}
+
+async function imprimir(vias) {
   try {
-    if (!imp.conectada) {
-      if (imp.device) await imp.conectar();
-      else await imp.escolher();
-    }
-    imp.chunk = Number($("chunk").value) || 100;
-    imp.atraso = Number($("atraso").value) || 0;
-    status("Imprimindo…", "busy");
-    await imp.enviar(bytes);
-    status(imp.device.name || "Conectada", "on");
+    await garantirConexao();
+    imp.chunk = num($("chunk").value) || 100;
+    imp.atraso = num($("atraso").value);
+    statusImp("Imprimindo…", "busy");
+    await imp.enviarVias(Array.isArray(vias) ? vias : [vias]);
+    atualizarStatus();
+    return true;
   } catch (e) {
-    log(e.message || String(e), true);
-    status(imp.conectada ? "Conectada" : "Desconectada", imp.conectada ? "on" : "off");
+    atualizarStatus();
+    if (e?.name === "NotFoundError") { toast("Nenhuma impressora escolhida.", true); return false; }
+    log(e?.message || String(e), true);
+    toast("Não consegui imprimir: " + (e?.message || e), true);
+    return false;
   }
 }
 
-// ---------- conexão ----------
-$("btnConectar").addEventListener("click", async () => {
-  try {
-    status("Procurando…", "busy");
-    await imp.escolher();
-  } catch (e) {
-    if (e.name !== "NotFoundError") log(e.message, true); // NotFoundError = usuário cancelou
-    status(imp.conectada ? "Conectada" : "Desconectada", imp.conectada ? "on" : "off");
-  }
+$("statusImp").addEventListener("click", async () => {
+  try { await garantirConexao(); toast("Impressora conectada."); }
+  catch (e) { if (e?.name !== "NotFoundError") toast(e.message, true); }
+  atualizarStatus();
 });
-$("btnDesconectar").addEventListener("click", () => imp.desconectar());
+$("btnConectar").addEventListener("click", async () => {
+  try { await imp.escolher(); toast("Impressora conectada."); }
+  catch (e) { if (e?.name !== "NotFoundError") toast(e.message, true); }
+  atualizarStatus();
+});
+$("btnDesconectar").addEventListener("click", () => { imp.desconectar(); atualizarStatus(); });
 
-// ---------- testes rápidos ----------
+// ======================================================================
+// Logo (convertida para 1 bit, cacheada)
+// ======================================================================
+let logoRaster = null;
+
+function carregarImagem(src) {
+  return new Promise((ok, falha) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => falha(new Error("Não consegui abrir a imagem."));
+    img.src = src;
+  });
+}
+
+async function prepararLogo() {
+  try {
+    const img = await carregarImagem(loja().logoDataUrl || "icons/logo-print.png");
+    const largura = Math.min(320, LARGURA_PONTOS, img.naturalWidth);
+    const altura = Math.round((img.naturalHeight * largura) / img.naturalWidth);
+    const cv = $("previaLogo");
+    cv.width = largura; cv.height = altura;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, largura, altura);
+    ctx.drawImage(img, 0, 0, largura, altura);
+    const { data } = ctx.getImageData(0, 0, largura, altura);
+    const cinza = new Uint8ClampedArray(largura * altura);
+    for (let i = 0; i < cinza.length; i++) {
+      cinza[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    }
+    const pixels = ditherFloydSteinberg(cinza, largura, altura);
+    const out = ctx.createImageData(largura, altura);
+    for (let i = 0; i < pixels.length; i++) { const v = pixels[i] ? 0 : 255; out.data.set([v, v, v, 255], i * 4); }
+    ctx.putImageData(out, 0, 0);
+    logoRaster = { pixels, largura, altura };
+  } catch (e) {
+    logoRaster = null;
+    log("Logo: " + e.message, true);
+  }
+}
+
+/** Reduz a imagem enviada para no máximo 320 px e guarda como dataURL. */
+async function lerLogoArquivo(arq) {
+  const url = URL.createObjectURL(arq);
+  try {
+    const img = await carregarImagem(url);
+    const largura = Math.min(320, img.naturalWidth);
+    const altura = Math.round((img.naturalHeight * largura) / img.naturalWidth);
+    const cv = h("canvas", { width: largura, height: altura });
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, largura, altura);
+    ctx.drawImage(img, 0, 0, largura, altura);
+    return cv.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// ======================================================================
+// Navegação
+// ======================================================================
+function irPara(tela) {
+  document.querySelectorAll(".tela").forEach((s) => s.classList.toggle("ativa", s.id === "tela-" + tela));
+  document.querySelectorAll(".abas button").forEach((b) => b.classList.toggle("sel", b.dataset.tela === tela));
+  $("barraTotal").hidden = tela !== "novo";
+  if (tela === "pedidos") renderPedidos();
+  if (tela === "ajustes") preencherAjustes();
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll(".abas button").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.tela)));
+
+function segmento(id, aoMudar) {
+  const el = $(id);
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    el.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
+    aoMudar(b.dataset.v);
+  });
+  return (v) => el.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x.dataset.v === v));
+}
+
+// ======================================================================
+// Novo pedido
+// ======================================================================
+let novo;
+let itemAtual;
+
+function pedidoVazio() {
+  return { origem: "whatsapp", entrega: true, pagamento: "pix", itens: [] };
+}
+function itemVazio() {
+  return { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+}
+
+const setOrigem = segmento("origem", (v) => { novo.origem = v; atualizarFormulario(); });
+const setEntrega = segmento("tipoEntrega", (v) => { novo.entrega = v === "entrega"; atualizarFormulario(); });
+const setPagamento = segmento("pagamento", (v) => { novo.pagamento = v; atualizarFormulario(); });
+
+function tamanhoAtual() {
+  return cardapio().tamanhos.find((t) => t.id === itemAtual.tamanhoId);
+}
+
+function renderMontagem() {
+  const tam = tamanhoAtual();
+  $("tamanhos").replaceChildren(...cardapio().tamanhos.map((t) =>
+    h("button", {
+      type: "button", class: "tam" + (t.id === itemAtual.tamanhoId ? " sel" : ""),
+      onclick: () => {
+        itemAtual.tamanhoId = t.id;
+        // se trocar para um copo menor, corta os complementos que passaram do limite
+        if (t.gratis >= 0) itemAtual.complementos = itemAtual.complementos.slice(0, t.gratis);
+        renderMontagem();
+      },
+    }, h("b", {}, t.nome), h("span", {}, brl(num(t.preco))), h("small", {}, `${t.gratis} compl. grátis`)),
+  ));
+
+  const limite = tam ? tam.gratis : Infinity;
+  const usados = itemAtual.complementos.length;
+  const cont = $("contComp");
+  cont.textContent = tam ? `${usados}/${limite}` : "";
+  cont.classList.toggle("cheio", usados >= limite);
+
+  $("complementos").replaceChildren(...cardapio().complementos.map((c) => {
+    const sel = itemAtual.complementos.includes(c);
+    return h("button", {
+      type: "button", class: "chip" + (sel ? " sel" : ""),
+      onclick: () => {
+        if (sel) itemAtual.complementos = itemAtual.complementos.filter((x) => x !== c);
+        else if (usados >= limite) { toast(`Esse copo tem até ${limite} complementos grátis. Use os adicionais.`, true); return; }
+        else itemAtual.complementos.push(c);
+        renderMontagem();
+      },
+    }, c);
+  }));
+
+  $("adicionais").replaceChildren(...cardapio().adicionais.map((a) => {
+    const sel = itemAtual.adicionais.some((x) => x.nome === a.nome);
+    return h("button", {
+      type: "button", class: "chip" + (sel ? " sel" : ""),
+      onclick: () => {
+        itemAtual.adicionais = sel
+          ? itemAtual.adicionais.filter((x) => x.nome !== a.nome)
+          : [...itemAtual.adicionais, { nome: a.nome, preco: num(a.preco) }];
+        renderMontagem();
+      },
+    }, a.nome, h("small", {}, "+" + brl(num(a.preco))));
+  }));
+
+  $("qtd").textContent = itemAtual.qtd;
+  const valor = tam ? subtotalItem({ ...itemAtual, preco: num(tam.preco) }) : 0;
+  $("btnAddItem").textContent = tam ? `Adicionar ao pedido · ${brl(valor)}` : "Escolha o tamanho";
+  $("btnAddItem").disabled = !tam;
+}
+
+$("qtdMenos").addEventListener("click", () => { itemAtual.qtd = Math.max(1, itemAtual.qtd - 1); renderMontagem(); });
+$("qtdMais").addEventListener("click", () => { itemAtual.qtd = Math.min(50, itemAtual.qtd + 1); renderMontagem(); });
+
+$("btnAddItem").addEventListener("click", () => {
+  const tam = tamanhoAtual();
+  const item = {
+    tamanhoId: itemAtual.tamanhoId, nome: tam?.nome || "", preco: num(tam?.preco),
+    complementos: [...itemAtual.complementos], adicionais: [...itemAtual.adicionais],
+    qtd: itemAtual.qtd, obs: $("obsItem").value.trim(),
+  };
+  const erros = validarItem(item, tam);
+  if (erros.length) return toast(erros[0], true);
+  novo.itens.push(item);
+  itemAtual = itemVazio();
+  $("obsItem").value = "";
+  renderMontagem();
+  atualizarFormulario();
+  toast("Açaí adicionado ✔");
+});
+
+function renderCarrinho() {
+  $("cartaoCarrinho").hidden = novo.itens.length === 0;
+  $("carrinho").replaceChildren(...novo.itens.map((i, idx) => h("li", {},
+    h("div", { class: "info" },
+      h("b", {}, `${i.qtd}x ${i.nome}`),
+      i.complementos.length ? h("small", {}, i.complementos.join(", ")) : null,
+      i.adicionais.length ? h("small", {}, "+ " + i.adicionais.map((a) => a.nome).join(", ")) : null,
+      i.obs ? h("small", {}, "Obs: " + i.obs) : null,
+    ),
+    h("span", { class: "preco" }, brl(subtotalItem(i))),
+    h("button", {
+      type: "button", class: "remover", ariaLabel: "Remover item",
+      onclick: () => { novo.itens.splice(idx, 1); atualizarFormulario(); },
+    }, "×"),
+  )));
+}
+
+/** Lê os campos do formulário para o objeto do pedido. */
+function lerFormulario() {
+  novo.codigoIfood = $("codigoIfood").value.trim();
+  novo.cliente = {
+    nome: $("cliNome").value.trim(), telefone: $("cliTel").value.trim(),
+    endereco: $("cliEnd").value.trim(), bairro: $("cliBairro").value.trim(), referencia: $("cliRef").value.trim(),
+  };
+  novo.taxaEntrega = num($("taxa").value);
+  novo.trocoPara = $("trocoPara").value;
+  novo.obs = $("obsPedido").value.trim();
+  // iFood: pagamento já feito no app e entrega por conta do iFood (sem mexer na escolha do formulário)
+  return novo.origem === "ifood" ? { ...novo, pagamento: "pago", entrega: false } : { ...novo };
+}
+
+function atualizarFormulario() {
+  const ifood = novo.origem === "ifood";
+  $("campoIfood").hidden = !ifood;
+  $("cartaoCliente").hidden = ifood;
+  $("cartaoPagamento").hidden = ifood;
+  $("camposEndereco").hidden = !novo.entrega;
+  $("campoTroco").hidden = novo.pagamento !== "dinheiro";
+  renderCarrinho();
+
+  const p = lerFormulario();
+  const t = calcularTotais(p);
+  const n = p.itens.reduce((s, i) => s + i.qtd, 0);
+  $("barraQtd").textContent = `${n} ${n === 1 ? "item" : "itens"}` + (p.entrega && !ifood ? ` + entrega ${brl(t.taxa)}` : "");
+  $("barraValor").textContent = brl(t.total);
+  $("infoTroco").textContent = t.troco ? `Levar ${brl(t.troco)} de troco.` : "";
+}
+
+["codigoIfood", "cliNome", "cliTel", "cliEnd", "cliBairro", "cliRef", "taxa", "trocoPara", "obsPedido"]
+  .forEach((id) => $(id).addEventListener("input", atualizarFormulario));
+
+function limparNovoPedido() {
+  novo = pedidoVazio();
+  itemAtual = itemVazio();
+  for (const id of ["codigoIfood", "cliNome", "cliTel", "cliEnd", "cliBairro", "cliRef", "trocoPara", "obsPedido", "obsItem"]) $(id).value = "";
+  $("taxa").value = loja().taxaEntrega;
+  setOrigem("whatsapp"); setEntrega("entrega"); setPagamento("pix");
+  renderMontagem();
+  atualizarFormulario();
+}
+
+// ---------- finalizar ----------
+let ultimoPedido = null;
+
+$("btnFinalizar").addEventListener("click", async () => {
+  const p = lerFormulario();
+  const erros = validarPedido(p);
+  if (erros.length) return toast(erros[0], true);
+
+  const salvo = store.adicionarPedido(JSON.parse(JSON.stringify(p)));
+  ultimoPedido = salvo;
+  abrirDialogo(salvo);
+  const ok = await imprimir(viasDoPedido(salvo, loja(), logoRaster));
+  $("dlgTexto").textContent = textoDialogo(salvo) + (ok ? "" : " ⚠️ Não imprimiu — toque em “Imprimir de novo”.");
+});
+
+function textoDialogo(p) {
+  const t = calcularTotais(p);
+  return `${ORIGENS[p.origem]} · ${brl(t.total)} · ${PAGAMENTOS[p.pagamento]}.`;
+}
+
+function abrirDialogo(p) {
+  $("dlgTitulo").textContent = `Pedido ${numeroFormatado(p.numero)} salvo`;
+  $("dlgTexto").textContent = textoDialogo(p);
+  const temWhats = p.origem !== "ifood";
+  $("dlgWhats").hidden = !temWhats;
+  $("dlgCopiar").hidden = !temWhats;
+  if (temWhats) $("dlgWhats").href = linkWhatsApp(p.cliente?.telefone, mensagemWhatsApp(p, loja()));
+  $("dlgPedido").showModal();
+}
+
+async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); toast("Mensagem copiada."); }
+  catch { toast("Não consegui copiar.", true); }
+}
+
+$("dlgCopiar").addEventListener("click", () => ultimoPedido && copiar(mensagemWhatsApp(ultimoPedido, loja())));
+$("dlgReimprimir").addEventListener("click", () => ultimoPedido && imprimir(viasDoPedido(ultimoPedido, loja(), logoRaster)));
+$("dlgFechar").addEventListener("click", () => { $("dlgPedido").close(); limparNovoPedido(); window.scrollTo({ top: 0 }); });
+
+// ======================================================================
+// Pedidos do dia
+// ======================================================================
+function renderPedidos() {
+  const dia = $("dataFiltro").value || hojeISO();
+  const lista = store.pedidosDoDia(dia).slice().reverse();
+  const r = resumoDia(lista);
+  $("kpiQtd").textContent = r.qtd;
+  $("kpiTotal").textContent = brl(r.total);
+  $("kpiDetalhe").textContent = Object.entries(r.porPagamento)
+    .map(([k, v]) => `${PAGAMENTOS[k] || k}: ${brl(v)}`).join(" · ") + (r.cancelados ? ` · ${r.cancelados} cancelado(s)` : "");
+  $("semPedidos").hidden = lista.length > 0;
+
+  $("listaPedidos").replaceChildren(...lista.map((p) => {
+    const t = calcularTotais(p);
+    const hora = new Date(p.criadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const itens = p.itens.map((i) => `${i.qtd}x ${i.nome}`).join(", ");
+    const quem = p.origem === "ifood" ? `iFood ${p.codigoIfood || ""}` : (p.cliente?.nome || "Sem nome");
+    return h("li", { class: "ped" + (p.cancelado ? " cancelado" : "") },
+      h("div", { class: "ped-topo" },
+        h("span", { class: "ped-num" }, numeroFormatado(p.numero)),
+        h("span", { class: "ped-total" }, brl(t.total)),
+      ),
+      h("div", {},
+        h("span", { class: "tag " + p.origem }, ORIGENS[p.origem] || p.origem),
+        h("span", { class: "tag" }, PAGAMENTOS[p.pagamento] || p.pagamento),
+        h("span", { class: "tag" }, hora),
+      ),
+      h("p", { class: "ped-info" }, `${quem} — ${itens}`),
+      h("div", { class: "ped-acoes" },
+        h("button", { type: "button", class: "btn peq", onclick: () => imprimir(viasDoPedido(p, loja(), logoRaster)) }, "🖨️ Imprimir"),
+        p.origem !== "ifood"
+          ? h("a", { class: "btn peq", href: linkWhatsApp(p.cliente?.telefone, mensagemWhatsApp(p, loja())), target: "_blank", rel: "noopener" }, "💬 WhatsApp")
+          : null,
+        h("button", {
+          type: "button", class: "btn peq perigo",
+          onclick: () => {
+            if (!p.cancelado && !confirm(`Cancelar o pedido ${numeroFormatado(p.numero)}? Ele sai do total do dia.`)) return;
+            store.atualizarPedido(p.id, { cancelado: !p.cancelado });
+            renderPedidos();
+          },
+        }, p.cancelado ? "Reativar" : "Cancelar"),
+      ),
+    );
+  }));
+}
+
+$("dataFiltro").addEventListener("change", renderPedidos);
+$("btnFechamento").addEventListener("click", () => {
+  const dia = $("dataFiltro").value || hojeISO();
+  const [a, m, d] = dia.split("-").map(Number);
+  imprimir(viaFechamento(store.pedidosDoDia(dia), loja(), new Date(a, m - 1, d)));
+});
+
+// ======================================================================
+// Ajustes
+// ======================================================================
+const camposLoja = {
+  cfgNome: "nome", cfgTel: "telefone", cfgEnd: "endereco", cfgCidade: "cidade",
+  cfgRodape: "rodape", cfgPix: "pixChave", cfgPixNome: "pixNome", cfgTaxa: "taxaEntrega",
+};
+
+function preencherAjustes() {
+  for (const [id, k] of Object.entries(camposLoja)) $(id).value = loja()[k] ?? "";
+  $("cfgMontagem").checked = !!loja().imprimirMontagem;
+  $("cfgLogo").checked = !!loja().imprimirLogo;
+  renderEditorCardapio();
+}
+
+$("btnSalvarLoja").addEventListener("click", () => {
+  for (const [id, k] of Object.entries(camposLoja)) loja()[k] = k === "taxaEntrega" ? num($(id).value) : $(id).value.trim();
+  loja().imprimirMontagem = $("cfgMontagem").checked;
+  loja().imprimirLogo = $("cfgLogo").checked;
+  store.salvar() ? toast("Dados da loja salvos.") : toast("Não consegui salvar.", true);
+  $("nomeLoja").textContent = loja().nome;
+  $("taxa").value = loja().taxaEntrega;
+  atualizarFormulario();
+});
+
+$("cfgLogoArq").addEventListener("change", async (e) => {
+  const arq = e.target.files?.[0];
+  if (!arq) return;
+  try {
+    loja().logoDataUrl = await lerLogoArquivo(arq);
+    if (!store.salvar()) throw new Error("Imagem grande demais para salvar.");
+    await prepararLogo();
+    toast("Logo atualizada.");
+  } catch (err) {
+    delete loja().logoDataUrl;
+    toast(err.message, true);
+  }
+  e.target.value = "";
+});
+$("cfgLogoPadrao").addEventListener("click", async () => {
+  delete loja().logoDataUrl;
+  store.salvar();
+  await prepararLogo();
+  toast("Logo original restaurada.");
+});
+
+// ---------- editor de cardápio ----------
+let rascunho;
+
+function renderEditorCardapio() {
+  rascunho = JSON.parse(JSON.stringify(cardapio()));
+  desenharEditor();
+}
+
+function desenharEditor() {
+  const inp = (props) => h("input", props);
+  $("edTamanhos").replaceChildren(
+    h("div", { class: "ed-linha ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {}, "Grátis"), h("span", {})),
+    ...rascunho.tamanhos.map((t, i) => h("div", { class: "ed-linha" },
+      inp({ value: t.nome, oninput: (e) => { t.nome = e.target.value; } }),
+      inp({ value: t.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", oninput: (e) => { t.preco = num(e.target.value); } }),
+      inp({ value: t.gratis, type: "number", inputMode: "numeric", min: "0", oninput: (e) => { t.gratis = Math.max(0, Math.round(num(e.target.value))); } }),
+      h("button", { type: "button", class: "remover", ariaLabel: "Remover tamanho", onclick: () => { rascunho.tamanhos.splice(i, 1); desenharEditor(); } }, "×"),
+    )),
+  );
+  $("edComplementos").value = rascunho.complementos.join("\n");
+  $("edAdicionais").replaceChildren(
+    h("div", { class: "ed-linha adic ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {})),
+    ...rascunho.adicionais.map((a, i) => h("div", { class: "ed-linha adic" },
+      inp({ value: a.nome, oninput: (e) => { a.nome = e.target.value; } }),
+      inp({ value: a.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", oninput: (e) => { a.preco = num(e.target.value); } }),
+      h("button", { type: "button", class: "remover", ariaLabel: "Remover adicional", onclick: () => { rascunho.adicionais.splice(i, 1); desenharEditor(); } }, "×"),
+    )),
+  );
+}
+
+$("edComplementos").addEventListener("input", (e) => {
+  rascunho.complementos = e.target.value.split("\n");
+});
+$("addTamanho").addEventListener("click", () => {
+  rascunho.tamanhos.push({ id: "t" + Date.now().toString(36), nome: "Açaí ", preco: 0, gratis: 3 });
+  desenharEditor();
+});
+$("addAdicional").addEventListener("click", () => {
+  rascunho.adicionais.push({ nome: "", preco: 0 });
+  desenharEditor();
+});
+$("btnSalvarCardapio").addEventListener("click", () => {
+  const limpo = {
+    tamanhos: rascunho.tamanhos.filter((t) => t.nome.trim()).map((t) => ({ ...t, nome: t.nome.trim() })),
+    complementos: [...new Set(rascunho.complementos.map((c) => c.trim()).filter(Boolean))],
+    adicionais: rascunho.adicionais.filter((a) => a.nome.trim()).map((a) => ({ nome: a.nome.trim(), preco: num(a.preco) })),
+  };
+  if (!limpo.tamanhos.length) return toast("Cadastre pelo menos um tamanho.", true);
+  store.estado.cardapio = limpo;
+  store.salvar() ? toast("Cardápio salvo.") : toast("Não consegui salvar.", true);
+  itemAtual = itemVazio();
+  renderMontagem();
+  renderEditorCardapio();
+});
+
+// ---------- backup ----------
+$("btnExportar").addEventListener("click", () => {
+  const blob = new Blob([store.exportar()], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `backup-sonho-gelado-${hojeISO()}.json` });
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+});
+$("arqImportar").addEventListener("change", async (e) => {
+  const arq = e.target.files?.[0];
+  if (!arq) return;
+  if (!confirm("Restaurar o backup substitui os dados atuais deste celular. Continuar?")) { e.target.value = ""; return; }
+  try {
+    store.importar(await arq.text());
+    toast("Backup restaurado.");
+    await prepararLogo();
+    preencherAjustes();
+    limparNovoPedido();
+    $("nomeLoja").textContent = loja().nome;
+  } catch (err) {
+    toast("Arquivo inválido: " + err.message, true);
+  }
+  e.target.value = "";
+});
+
+// ---------- testes de impressão ----------
 const testes = {
-  acentos: () => modelos.testeAcentos(),
-  recibo: () => modelos.reciboExemplo(),
-  qr: () => modelos.testeQr(),
-  barras: () => modelos.testeBarras(),
-  regua: () => modelos.testeRegua(),
+  acentos: () => testeAcentos(),
+  regua: () => testeRegua(),
   avancar: () => new EscPos().feed(4).build(),
+  exemplo: () => viasDoPedido({
+    numero: 0, criadoEm: new Date().toISOString(), origem: "whatsapp", entrega: true, taxaEntrega: loja().taxaEntrega,
+    cliente: { nome: "Cliente Teste", telefone: "(32) 99999-0000", endereco: "Rua Exemplo, 123", bairro: "Centro", referencia: "" },
+    itens: [{
+      nome: cardapio().tamanhos[0]?.nome || "Açaí", preco: num(cardapio().tamanhos[0]?.preco), qtd: 1,
+      complementos: cardapio().complementos.slice(0, 2), adicionais: cardapio().adicionais.slice(0, 1).map((a) => ({ nome: a.nome, preco: num(a.preco) })), obs: "",
+    }],
+    pagamento: "pix", trocoPara: "", obs: "PEDIDO DE TESTE",
+  }, loja(), logoRaster),
 };
 document.querySelectorAll("[data-teste]").forEach((b) =>
   b.addEventListener("click", () => imprimir(testes[b.dataset.teste]())),
 );
 
-// ---------- texto livre ----------
-$("btnTexto").addEventListener("click", () => {
-  const t = $("texto").value.trim();
-  if (!t) return log("Digite algum texto.", true);
-  const grande = $("duplo").checked;
-  const p = new EscPos().init()
-    .align(Number($("alinhar").value))
-    .bold($("negrito").checked)
-    .size(grande ? 2 : 1, grande ? 2 : 1)
-    .paragraph(t)
-    .size(1, 1).bold(false).align(0)
-    .feed(3);
-  imprimir(p.build());
-});
+// ======================================================================
+// Início
+// ======================================================================
+$("nomeLoja").textContent = loja().nome;
+$("dataFiltro").value = hojeISO();
+limparNovoPedido();
+prepararLogo();
 
-// ---------- QR ----------
-$("btnQr").addEventListener("click", () => {
-  const d = $("qrDados").value.trim();
-  if (!d) return log("Digite o conteúdo do QR.", true);
-  imprimir(new EscPos().init().align(1).qr(d, Number($("qrTam").value)).feed(3).build());
-});
-
-// ---------- imagem ----------
-function processarImagem() {
-  if (!imagemCarregada) return;
-  const largura = Math.min(LARGURA_PONTOS, imagemCarregada.naturalWidth);
-  const altura = Math.round((imagemCarregada.naturalHeight * largura) / imagemCarregada.naturalWidth);
-  const cv = $("previa");
-  cv.hidden = false;
-  cv.width = largura;
-  cv.height = altura;
-  const ctx = cv.getContext("2d", { willReadFrequently: true });
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, largura, altura); // fundo branco para PNG transparente
-  ctx.drawImage(imagemCarregada, 0, 0, largura, altura);
-  const { data } = ctx.getImageData(0, 0, largura, altura);
-  const cinza = new Uint8ClampedArray(largura * altura);
-  for (let i = 0; i < cinza.length; i++) {
-    cinza[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-  }
-  const pixels = ditherFloydSteinberg(cinza, largura, altura, Number($("imgLimiar").value));
-  // mostra a prévia exatamente como vai sair
-  const out = ctx.createImageData(largura, altura);
-  for (let i = 0; i < pixels.length; i++) {
-    const v = pixels[i] ? 0 : 255;
-    out.data.set([v, v, v, 255], i * 4);
-  }
-  ctx.putImageData(out, 0, 0);
-  rasterAtual = { pixels, largura, altura };
-  atualizarBotoes();
-}
-
-$("imgArquivo").addEventListener("change", (e) => {
-  const arq = e.target.files?.[0];
-  if (!arq) return;
-  const img = new Image();
-  img.onload = () => { imagemCarregada = img; processarImagem(); URL.revokeObjectURL(img.src); };
-  img.onerror = () => log("Não consegui abrir essa imagem.", true);
-  img.src = URL.createObjectURL(arq);
-});
-$("imgLimiar").addEventListener("input", processarImagem);
-$("btnImg").addEventListener("click", () => {
-  if (!rasterAtual) return;
-  const { pixels, largura, altura } = rasterAtual;
-  // imagens altas vão em faixas de 255 linhas para não estourar o buffer da impressora
-  const p = new EscPos().init().align(1);
-  for (let y = 0; y < altura; y += 255) {
-    const h = Math.min(255, altura - y);
-    p.raster(pixels.subarray(y * largura, (y + h) * largura), largura, h);
-  }
-  imprimir(p.feed(3).build());
-});
-
-// ---------- inicialização ----------
 if (!Impressora.suportado()) {
   $("aviso").hidden = false;
-  $("btnConectar").disabled = true;
+  statusImp("Sem Bluetooth", "off");
+} else {
+  atualizarStatus();
+  imp.reconectarSalva().then((ok) => { if (ok) toast("Impressora reconectada."); }).catch(() => {});
 }
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-}
-log("Pronto. Toque em Conectar impressora.");
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

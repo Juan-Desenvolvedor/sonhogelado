@@ -37,15 +37,50 @@ export class Impressora extends EventTarget {
   }
 
   async escolher() {
-    this.device = await navigator.bluetooth.requestDevice({
+    const device = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
       optionalServices: SERVICOS_CONHECIDOS,
     });
-    this.device.addEventListener("gattserverdisconnected", () => {
+    this._usar(device);
+    return this.conectar();
+  }
+
+  _usar(device) {
+    if (this.device === device) return;
+    this.device = device;
+    this.desconexaoManual = false;
+    try { localStorage.setItem("impressora.id", device.id); } catch { /* sem storage */ }
+    device.addEventListener("gattserverdisconnected", () => {
       this.caracteristica = null;
       this._evento("desconectada");
+      if (!this.desconexaoManual) this._reconectarAuto();
     });
-    return this.conectar();
+  }
+
+  /** Tenta reconectar sozinho 3 vezes (1 s, 3 s, 6 s) quando a conexão cai. */
+  async _reconectarAuto() {
+    for (const ms of [1000, 3000, 6000]) {
+      await espera(ms);
+      if (this.conectada || this.desconexaoManual) return;
+      try { await this.conectar(); return; } catch { /* tenta de novo */ }
+    }
+    this._log("Não consegui reconectar. Toque no status da impressora.");
+  }
+
+  /**
+   * Reabre a última impressora usada sem mostrar a lista (quando o Chrome permite
+   * navigator.bluetooth.getDevices). Retorna true se conectou.
+   */
+  async reconectarSalva() {
+    if (!navigator.bluetooth?.getDevices) return false;
+    let id = null;
+    try { id = localStorage.getItem("impressora.id"); } catch { return false; }
+    if (!id) return false;
+    const devices = await navigator.bluetooth.getDevices();
+    const d = devices.find((x) => x.id === id);
+    if (!d) return false;
+    this._usar(d);
+    try { await this.conectar(); return true; } catch { return false; }
   }
 
   async conectar() {
@@ -82,7 +117,16 @@ export class Impressora extends EventTarget {
   }
 
   desconectar() {
+    this.desconexaoManual = true;
     if (this.device?.gatt?.connected) this.device.gatt.disconnect();
+  }
+
+  /** Envia várias vias em sequência, com uma pausa para destacar o papel entre elas. */
+  async enviarVias(vias, pausaMs = 1500) {
+    for (let i = 0; i < vias.length; i++) {
+      await this.enviar(vias[i]);
+      if (i < vias.length - 1) await espera(pausaMs);
+    }
   }
 
   /** Envia bytes em pacotes, em fila (um trabalho por vez). */

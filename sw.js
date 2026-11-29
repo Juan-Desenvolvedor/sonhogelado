@@ -1,9 +1,9 @@
 // sw.js — cache do app para abrir offline (a impressão em si não precisa de internet).
-const VERSAO = "termica58-v1";
+const VERSAO = "sonhogelado-v2";
 const ARQUIVOS = [
   "./", "index.html", "style.css", "manifest.json",
-  "js/app.js", "js/ble.js", "js/escpos.js", "js/modelos.js",
-  "icons/icon-192.png", "icons/icon-512.png",
+  "js/app.js", "js/ble.js", "js/escpos.js", "js/modelos.js", "js/pedido.js", "js/pix.js", "js/store.js",
+  "icons/icon-192.png", "icons/icon-512.png", "icons/logo-print.png",
 ];
 
 self.addEventListener("install", (e) => {
