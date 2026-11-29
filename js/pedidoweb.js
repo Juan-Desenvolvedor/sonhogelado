@@ -227,7 +227,6 @@ export function normalizarCardapioPublico(c) {
       taxaEntrega: numero(c.loja?.taxaEntrega),
       aviso: txt(c.loja?.aviso, 200),
       aberto: c.loja?.aberto !== false,
-      pinHash: /^[0-9a-f]{64}$/.test(c.loja?.pinHash || "") ? c.loja.pinHash : "",
     },
     tamanhos: c.tamanhos.map((t) => ({
       id: txt(t.id, 40), nome: txt(t.nome, 60), preco: numero(t.preco), gratis: Math.max(0, Math.round(numero(t.gratis))),

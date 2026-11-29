@@ -18,7 +18,6 @@ export function montarCardapioPublico(estado) {
       taxaEntrega: Number(loja.taxaEntrega) || 0,
       aberto: loja.aberto !== false,
       aviso: loja.aviso || "",
-      pinHash: /^[0-9a-f]{64}$/.test(loja.pinHash || "") ? loja.pinHash : "",
     },
     tamanhos: cardapio.tamanhos.map(({ id, nome, preco, gratis }) => ({ id, nome, preco: Number(preco) || 0, gratis: Number(gratis) || 0 })),
     complementos: [...cardapio.complementos],

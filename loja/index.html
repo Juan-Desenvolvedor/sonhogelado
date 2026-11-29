@@ -25,15 +25,9 @@
   <!-- Portão: aparece em aparelho que não é da loja (ex.: cliente que tocou no link do pedido) -->
   <section id="portao" class="portao" hidden aria-labelledby="portaoTitulo">
     <img src="../icons/icon-512.png" alt="" class="capa-logo" width="96" height="96">
-    <h1 id="portaoTitulo">Seu pedido já foi enviado</h1>
-    <p>Este link é usado pela loja para abrir o seu pedido. A confirmação chega pelo WhatsApp.</p>
-    <a href="../" class="btn pri largo">Ver o cardápio</a>
-    <details class="portao-loja">
-      <summary>Sou da loja</summary>
-      <p id="portaoDica" class="dica">Digite o PIN da loja para usar este aparelho.</p>
-      <input id="portaoPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="PIN da loja">
-      <button type="button" id="portaoEntrar" class="btn sec largo">Entrar</button>
-    </details>
+    <h1 id="portaoTitulo">Seu pedido já foi enviado ✔</h1>
+    <p>A confirmação chega pelo WhatsApp da loja.</p>
+    <a href="../" class="btn pri largo">Voltar ao cardápio</a>
   </section>
 
   <header class="topo">
@@ -232,8 +226,6 @@
           <label>Nome no Pix <input id="cfgPixNome"></label>
           <label>Taxa de entrega (R$) <input id="cfgTaxa" type="number" inputmode="decimal" step="0.5" min="0"></label>
         </div>
-        <label>PIN da loja (4 a 8 números) <input id="cfgPin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Deixe vazio para manter"></label>
-        <p class="dica">O PIN libera o app em outro aparelho da loja. Este celular já fica liberado.</p>
         <label class="check"><input type="checkbox" id="cfgMontagem"> Imprimir via da montagem</label>
         <label class="check"><input type="checkbox" id="cfgLogo"> Imprimir logo no recibo</label>
         <div class="logo-box">

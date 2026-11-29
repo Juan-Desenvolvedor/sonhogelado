@@ -18,7 +18,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/store.js`: localStorage + backup; `normalizar()` valida tudo que entra.
 - `js/pedidoweb.js`: mensagem do cliente + link curto #p= (base62, deflate, CRC16) e leitura dela; preços sempre recalculados.
 - `js/publicar.js`: grava cardapio.json via API do GitHub. Token só em localStorage próprio, nunca no backup nem na tela.
-- `js/acesso.js`: portão do app da loja (aparelho da loja ou PIN). Não protege segredo: os dados já ficam só no aparelho.
+- `js/acesso.js`: portão do app da loja (só o aparelho da loja; recuperação por /loja/?ativar=loja). Não protege segredo: os dados já ficam só no aparelho.
 - `js/modelos.js`: páginas de teste da impressora.
 - `js/app.js`: só a ligação com a interface.
 

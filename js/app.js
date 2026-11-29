@@ -7,7 +7,7 @@ import {
   viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
-import { dispositivoEhLoja, ativarLoja, conferirPin, hashPin, pinValido } from "./acesso.js";
+import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
 import { decodificar, reprecificar, normalizarCardapioPublico, lerMensagem, lerCodigoLink, acharCodigoLink } from "./pedidoweb.js";
 import {
   montarCardapioPublico, validarCardapioPublico, publicarCardapio, testarAcesso,
@@ -523,13 +523,7 @@ function preencherAjustes() {
 }
 
 $("btnSalvarLoja").addEventListener("click", async () => {
-  const pin = $("cfgPin").value.trim();
-  if (pin && !pinValido(pin)) { toast("O PIN precisa ter de 4 a 8 números.", true); return; }
-  if (pin) {
-    loja().pinHash = await hashPin(pin);
-    $("cfgPin").value = "";
-    toast("PIN salvo. Publique o cardápio para valer em outros aparelhos.");
-  }
+
   for (const [id, k] of Object.entries(camposLoja)) loja()[k] = k === "taxaEntrega" ? num($(id).value) : $(id).value.trim();
   loja().imprimirMontagem = $("cfgMontagem").checked;
   loja().imprimirLogo = $("cfgLogo").checked;
@@ -882,29 +876,11 @@ $("btnSyncCardapio").addEventListener("click", async () => {
 // Início
 // ======================================================================
 // ---------- portão: só o aparelho da loja usa o app ----------
-async function pinDaLoja() {
-  if (loja().pinHash) return loja().pinHash;
-  try {
-    const r = await fetch("../cardapio.json", { cache: "no-cache" });
-    return normalizarCardapioPublico(await r.json()).loja.pinHash;
-  } catch { return ""; }
-}
-
-$("portaoEntrar").addEventListener("click", async () => {
-  const hash = await pinDaLoja();
-  if (!hash) {
-    $("portaoDica").textContent = "A loja ainda não definiu um PIN. No celular da loja: Ajustes → Loja e Pix → PIN da loja, e depois publique o cardápio.";
-    return;
-  }
-  if (!(await conferirPin($("portaoPin").value.trim(), hash))) {
-    toast("PIN incorreto.", true);
-    $("portaoPin").value = "";
-    return;
-  }
+// recuperação: /loja/?ativar=loja libera este aparelho (celular novo ou dados apagados)
+if (new URLSearchParams(location.search).get("ativar") === "loja") {
   ativarLoja();
-  location.reload();
-});
-
+  history.replaceState(null, "", location.pathname);
+}
 const ehLoja = dispositivoEhLoja();
 if (!ehLoja) {
   document.body.classList.add("bloqueado");

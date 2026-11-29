@@ -3,7 +3,6 @@
 Uso: python3 -m http.server 8765 & python3 tests/e2e_cardapio.py
 """
 import base64
-import hashlib
 import json
 import re
 import sys
@@ -78,34 +77,23 @@ def main():
 
         # cliente (outro aparelho) toca no link: vê o portão, não o app
         cliente = b.new_context(service_workers="block")
-        pin_hash = hashlib.sha256(b"sonhogelado:pin:2580").hexdigest()
-        cliente.route("**/cardapio.json", lambda r: r.fulfill(status=200, content_type="application/json",
-            body=json.dumps({"loja": {"nome": "Sonho Gelado Açaí", "whatsapp": "32988976551", "taxaEntrega": 7, "pinHash": pin_hash},
-                             "tamanhos": [{"id": "t300", "nome": "Açaí 300 ml", "preco": 12, "gratis": 3}], "complementos": [], "adicionais": []})))
         cp = cliente.new_page()
         cp.on("pageerror", lambda e: erros.append(str(e)))
         cp.goto(link)
         cp.wait_for_selector("#portao:not([hidden])")
+        assert "Seu pedido já foi enviado ✔" in cp.inner_text("#portao")
         assert cp.is_hidden(".abas") and cp.is_hidden("#barraTotal"), "app não pode aparecer para o cliente"
+        assert cp.locator("text=Sou da loja").count() == 0 and cp.locator("input").count() == 0 or cp.is_hidden("#portaoPin")
         assert "#p=" not in cp.url
         cp.screenshot(path=f"{SAIDA}/c5-portao.png")
-        cp.click("summary:has-text('Sou da loja')")
-        cp.fill("#portaoPin", "1111")
-        cp.click("#portaoEntrar")
-        cp.wait_for_selector("#toast:not([hidden])")
-        assert "incorreto" in cp.inner_text("#toast")
-        cp.fill("#portaoPin", "2580")
-        cp.click("#portaoEntrar")
+        cp.click("text=Voltar ao cardápio")
+        cp.wait_for_selector("#conteudo:not([hidden])")
+        assert cp.url.rstrip("/") == BASE.rstrip("/"), cp.url
+        # recuperação: link de ativação libera o aparelho
+        cp.goto(BASE + "loja/?ativar=loja")
         cp.wait_for_selector(".abas", state="visible")
-        assert cp.is_hidden("#portao")
-        cp.goto(BASE + "loja/")
-        cp.click("text=Ver o cardápio") if cp.is_visible("text=Ver o cardápio") else None
+        assert "ativar" not in cp.url
         cliente.close()
-        c2 = b.new_context(service_workers="block").new_page()
-        c2.goto(BASE + "loja/")
-        c2.click("text=Ver o cardápio")
-        c2.wait_for_selector("#conteudo:not([hidden])")
-        assert c2.url.rstrip("/") == BASE.rstrip("/"), c2.url
 
         # loja toca no link da mensagem -> pedido abre preenchido
         loja = ctx.new_page()
