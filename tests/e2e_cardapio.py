@@ -4,7 +4,7 @@ Uso: python3 -m http.server 8765 & python3 tests/e2e_cardapio.py
 """
 import re
 import sys
-from urllib.parse import unquote
+from urllib.parse import unquote, quote
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8765/"
@@ -51,9 +51,10 @@ def main():
         assert url.startswith("https://wa.me/5532988976551?text="), url
         msg = unquote(url.split("text=", 1)[1])
         assert "*Nome:* João Ação" in msg and "*Total: R$ 53,00*" in msg, msg
-        link = re.search(r"(http\S+#importar=[A-Za-z0-9_-]+)", msg).group(1)
+        assert "http" not in msg and "importar" not in msg, "a mensagem do cliente não pode ter link"
 
-        # loja abre o link no app (com preço adulterado no cardápio local, para provar o recálculo)
+        # loja recebe pelo "Compartilhar" do Android (share target -> ?texto=...)
+        # com preço do 500 ml alterado no app, para provar que vale o preço da loja
         app = ctx.new_page()
         app.on("pageerror", lambda e: erros.append(str(e)))
         app.goto(BASE)
@@ -66,16 +67,29 @@ def main():
           e.cardapio.tamanhos.find(t => t.id === 't500').preco = 20;
           localStorage.setItem(k, JSON.stringify(e));
         }""")
-        app.goto("about:blank")
-        app.goto(link)
+        app.goto(BASE + "?texto=" + quote(msg))
         app.wait_for_selector("#avisoImport:not([hidden])")
-        assert "João Ação" in app.inner_text("#avisoImport")
-        assert "preço ajustado" in app.inner_text("#avisoImport")
+        assert "João Ação" in app.inner_text("#avisoImport") and "null" not in app.inner_text("#avisoImport")
         assert app.input_value("#cliEnd") == "Rua São José, 12"
+        assert app.input_value("#cliBairro") == "Centro"
         assert app.input_value("#trocoPara") == "100"
         assert app.inner_text("#barraValor") == "R$ 57,00", app.inner_text("#barraValor")  # (20+5)*2 + 7
-        assert "#importar" not in app.url, "o link deve sair da barra para não reimportar"
+        assert "texto=" not in app.url
         app.screenshot(path=f"{SAIDA}/c3-importado.png", full_page=True)
+        app.click("#dlgFechar") if app.is_visible("#dlgFechar") else None
+
+        # loja cola a mensagem (copiada do WhatsApp, sem formatação)
+        app.goto(BASE)
+        app.click("#btnColar")
+        app.fill("#txtColar", msg.replace("*", ""))
+        app.click("#btnCarregarColado")
+        app.wait_for_selector("#avisoImport:not([hidden])")
+        assert app.inner_text("#barraValor") == "R$ 57,00"
+        app.click("#btnColar")
+        app.fill("#txtColar", "oi, tá aberto?")
+        app.click("#btnCarregarColado")
+        assert "Não encontrei" in app.inner_text("#toast")
+        app.click("#btnFecharColar")
 
         # link adulterado/quebrado
         app.goto(BASE + "#importar=xyz")

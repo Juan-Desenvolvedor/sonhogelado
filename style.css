@@ -277,6 +277,8 @@ body.cliente .toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
 .capa .capa-aviso { margin-top: 12px; padding: 10px 14px; border-radius: var(--r-campo); background: var(--acai-suave); color: var(--acai); font-weight: 600; }
 
 /* aviso de pedido importado no app da loja */
+.colar { margin: 16px 0 0; }
+#dlgColar textarea { margin-top: 12px; font-size: 14px; }
 .importado { margin: 16px 0 0; padding: 14px; border-radius: var(--r-campo); background: var(--acai-suave); color: var(--tinta); }
 .importado b { color: var(--acai); }
 .importado ul { margin: 8px 0 0; padding-left: 18px; color: var(--erro); font-size: 14px; }

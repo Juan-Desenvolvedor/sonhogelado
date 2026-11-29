@@ -7,7 +7,7 @@ import {
   viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
-import { decodificar, reprecificar, normalizarCardapioPublico } from "./pedidoweb.js";
+import { decodificar, reprecificar, normalizarCardapioPublico, lerMensagem } from "./pedidoweb.js";
 
 const $ = (id) => document.getElementById(id);
 const store = new Store();
@@ -635,12 +635,21 @@ document.querySelectorAll("[data-teste]").forEach((b) =>
 // Pedido vindo do cardápio digital (link #importar=… na mensagem do WhatsApp)
 // ======================================================================
 function importarDoLink() {
-  const m = location.hash.match(/^#importar=([A-Za-z0-9_-]+)$/);
-  if (!m) return;
-  history.replaceState(null, "", location.pathname + location.search); // não reimporta ao recarregar
+  // 1) texto compartilhado pelo WhatsApp (Web Share Target: ?texto=…)
+  const q = new URLSearchParams(location.search);
+  const compartilhado = [q.get("titulo"), q.get("texto"), q.get("link")].filter(Boolean).join("\n");
+  // 2) link antigo #importar=…
+  const m = location.hash.match(/^#importar=([A-Za-z0-9_.-]+)$/);
+  if (!compartilhado && !m) return;
+  history.replaceState(null, "", location.pathname); // não reimporta ao recarregar
   let cru;
-  try { cru = decodificar(m[1]); } catch (e) { toast(e.message, true); return; }
-  if (novo.itens.length && !confirm("Há um pedido em montagem. Substituir pelo pedido do WhatsApp?")) return;
+  try { cru = compartilhado ? lerMensagem(compartilhado) : decodificar(m[1]); }
+  catch (e) { toast(e.message, true); return; }
+  carregarPedidoCliente(cru);
+}
+
+function carregarPedidoCliente(cru) {
+  if (novo.itens.length && !confirm("Há um pedido em montagem. Substituir pelo pedido do WhatsApp?")) return false;
 
   const { pedido, avisos } = reprecificar(cru, cardapio());
   irPara("novo");
@@ -661,12 +670,27 @@ function importarDoLink() {
   aviso.replaceChildren(
     h("b", {}, `Pedido de ${pedido.cliente.nome || "cliente"} carregado do WhatsApp.`),
     " Confira e toque em Salvar e imprimir.",
-    avisos.length ? h("ul", {}, ...avisos.map((a) => h("li", {}, a))) : null,
+    ...(avisos.length ? [h("ul", {}, ...avisos.map((a) => h("li", {}, a)))] : []),
   );
   aviso.hidden = false;
   window.scrollTo({ top: 0 });
+  return true;
 }
 window.addEventListener("hashchange", importarDoLink);
+
+// ---------- colar a mensagem do pedido ----------
+$("btnColar").addEventListener("click", () => { $("txtColar").value = ""; $("dlgColar").showModal(); });
+$("btnFecharColar").addEventListener("click", () => $("dlgColar").close());
+$("btnLerAreaTransf").addEventListener("click", async () => {
+  try { $("txtColar").value = await navigator.clipboard.readText(); }
+  catch { toast("O celular não liberou a área de transferência. Segure no campo e toque em Colar.", true); }
+});
+$("btnCarregarColado").addEventListener("click", () => {
+  let cru;
+  try { cru = lerMensagem($("txtColar").value); } catch (e) { toast(e.message, true); return; }
+  $("dlgColar").close();
+  carregarPedidoCliente(cru);
+});
 
 const linkCardapio = () => new URL("pedir.html", location.href).href;
 

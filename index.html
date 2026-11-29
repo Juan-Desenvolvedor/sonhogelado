@@ -36,6 +36,7 @@
   <main>
     <!-- ===================== NOVO PEDIDO ===================== -->
     <section id="tela-novo" class="tela ativa" aria-label="Novo pedido">
+      <button type="button" id="btnColar" class="btn sec largo colar">Colar pedido do WhatsApp</button>
       <div id="avisoImport" class="importado" hidden></div>
       <div class="bloco">
         <div class="segmento" id="origem" role="radiogroup" aria-label="Origem do pedido">
@@ -189,7 +190,7 @@
 
       <details class="grupo">
         <summary>Cardápio digital</summary>
-        <p class="dica">Mande este link para os clientes ou coloque na bio do WhatsApp. O pedido chega no WhatsApp da loja com um link que abre aqui no app.</p>
+        <p class="dica">Mande este link para os clientes ou coloque na bio do WhatsApp. O pedido chega como mensagem no WhatsApp da loja. Para trazer para o app: segure a mensagem, toque em Compartilhar e escolha Sonho Gelado. Ou copie e use Colar pedido do WhatsApp.</p>
         <input id="linkCardapio" readonly aria-label="Link do cardápio digital">
         <div class="grade2">
           <button type="button" id="btnCopiarLink" class="btn sec">Copiar link</button>
@@ -254,6 +255,17 @@
         <button type="button" id="dlgReimprimir" class="btn sec">Imprimir de novo</button>
       </div>
       <button type="button" id="dlgFechar" class="btn pri">Novo pedido</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgColar">
+    <h2>Colar pedido do WhatsApp</h2>
+    <p class="dlg-texto">No WhatsApp, segure a mensagem do pedido, toque em Copiar e cole aqui.</p>
+    <textarea id="txtColar" rows="8" placeholder="Cole a mensagem do pedido aqui"></textarea>
+    <div class="dlg-botoes">
+      <button type="button" id="btnLerAreaTransf" class="btn sec">Colar da área de transferência</button>
+      <button type="button" id="btnCarregarColado" class="btn pri">Carregar pedido</button>
+      <button type="button" id="btnFecharColar" class="btn perigo">Cancelar</button>
     </div>
   </dialog>
 

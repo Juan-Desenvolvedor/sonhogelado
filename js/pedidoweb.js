@@ -1,7 +1,8 @@
 // pedidoweb.js — pedido feito pelo cliente no cardápio digital (puro, testável).
-// O cliente monta o pedido em pedir.html, que gera uma mensagem de WhatsApp para a loja
-// com um link "#importar=…". O app da loja abre esse link e RECALCULA os preços pelo
-// próprio cardápio: o que vem do cliente nunca define o valor cobrado.
+// O cliente monta o pedido em pedir.html, que gera uma mensagem de WhatsApp (só texto) para
+// a loja. O app da loja lê essa mensagem (compartilhar/colar) com `lerMensagem` e RECALCULA
+// os preços pelo próprio cardápio: o que vem do cliente nunca define o valor cobrado.
+// `codificar`/`decodificar` ficam para links #importar antigos.
 import { brl, subtotalItem, calcularTotais, PAGAMENTOS } from "./pedido.js";
 
 const VERSAO = 1;
@@ -79,12 +80,12 @@ export function decodificar(codigo) {
 export function reprecificar(cru, cardapio) {
   const avisos = [];
   const itens = cru.itens.map((i) => {
-    const tam = cardapio.tamanhos.find((t) => t.id === i.tamanhoId)
-      || cardapio.tamanhos.find((t) => t.nome.toLowerCase() === i.nome.toLowerCase());
+    const tam = cardapio.tamanhos.find((t) => i.tamanhoId && t.id === i.tamanhoId)
+      || cardapio.tamanhos.find((t) => semAcento(t.nome) === semAcento(i.nome));
     let preco = i.preco;
     let nome = i.nome;
     if (tam) {
-      if (Math.abs(numero(tam.preco) - i.preco) > 0.001) {
+      if (i.preco != null && Math.abs(numero(tam.preco) - i.preco) > 0.001) {
         avisos.push(`${tam.nome}: preço ajustado de ${brl(i.preco)} para ${brl(numero(tam.preco))}.`);
       }
       preco = numero(tam.preco);
@@ -93,34 +94,39 @@ export function reprecificar(cru, cardapio) {
         avisos.push(`${tam.nome}: o cliente escolheu ${i.complementos.length} complementos (o copo leva ${tam.gratis}).`);
       }
     } else {
-      avisos.push(`"${i.nome}" não está no cardápio. Confira o preço (${brl(i.preco)}).`);
+      avisos.push(`"${i.nome}" não está no cardápio. Confira o preço${i.preco != null ? ` (${brl(i.preco)})` : ""}.`);
+      preco = numero(i.preco);
     }
     const adicionais = i.adicionais.map((a) => {
-      const real = cardapio.adicionais.find((x) => x.nome.toLowerCase() === a.nome.toLowerCase());
+      const real = cardapio.adicionais.find((x) => semAcento(x.nome) === semAcento(a.nome));
       if (!real) {
-        avisos.push(`Adicional "${a.nome}" não está no cardápio. Confira o preço (${brl(a.preco)}).`);
-        return a;
+        avisos.push(`Adicional "${a.nome}" não está no cardápio. Confira o preço.`);
+        return { nome: a.nome, preco: numero(a.preco) };
       }
-      if (Math.abs(numero(real.preco) - a.preco) > 0.001) {
+      if (a.preco != null && Math.abs(numero(real.preco) - a.preco) > 0.001) {
         avisos.push(`${real.nome}: preço ajustado de ${brl(a.preco)} para ${brl(numero(real.preco))}.`);
       }
       return { nome: real.nome, preco: numero(real.preco) };
     });
-    const faltando = i.complementos.filter((c) => !cardapio.complementos.some((x) => x.toLowerCase() === c.toLowerCase()));
+    const faltando = i.complementos.filter((c) => !cardapio.complementos.some((x) => semAcento(x) === semAcento(c)));
     if (faltando.length) avisos.push(`Complemento fora do cardápio: ${faltando.join(", ")}.`);
     return { ...i, nome, preco, adicionais };
   });
   return { pedido: { ...cru, itens }, avisos: [...new Set(avisos)] };
 }
 
-/** Mensagem que o cliente manda para a loja (legível + link para abrir no app). */
-export function mensagemParaLoja(p, loja, linkApp) {
+/**
+ * Mensagem que o cliente manda para a loja. É só texto legível (sem link) e cada
+ * linha tem um rótulo fixo, para o app da loja conseguir ler de volta com `lerMensagem`.
+ */
+export function mensagemParaLoja(p, loja) {
   const t = calcularTotais({ ...p, taxaEntrega: p.entrega ? loja.taxaEntrega : 0 });
-  const l = [`*Novo pedido — ${loja.nome}*`, ""];
+  const l = [`*Pedido — ${loja.nome}*`, ""];
   if (p.cliente.nome) l.push(`*Nome:* ${p.cliente.nome}`);
   if (p.cliente.telefone) l.push(`*WhatsApp:* ${p.cliente.telefone}`);
   if (p.entrega) {
-    l.push(`*Entrega:* ${p.cliente.endereco}${p.cliente.bairro ? ", " + p.cliente.bairro : ""}`);
+    l.push(`*Endereço:* ${p.cliente.endereco}`);
+    if (p.cliente.bairro) l.push(`*Bairro:* ${p.cliente.bairro}`);
     if (p.cliente.referencia) l.push(`*Referência:* ${p.cliente.referencia}`);
   } else {
     l.push("*Retirada no local*");
@@ -128,19 +134,77 @@ export function mensagemParaLoja(p, loja, linkApp) {
   l.push("");
   for (const i of p.itens) {
     l.push(`• ${i.qtd}x ${i.nome} — ${brl(subtotalItem(i))}`);
-    if (i.complementos.length) l.push(`   ${i.complementos.join(", ")}`);
-    for (const a of i.adicionais) l.push(`   + ${a.nome}`);
-    if (i.obs) l.push(`   Obs: ${i.obs}`);
+    if (i.complementos.length) l.push(`   Complementos: ${i.complementos.join(", ")}`);
+    if (i.adicionais.length) l.push(`   Adicionais: ${i.adicionais.map((a) => a.nome).join(", ")}`);
+    if (i.obs) l.push(`   Obs. do copo: ${i.obs}`);
   }
   l.push("");
   if (p.entrega) l.push(`Taxa de entrega: ${brl(t.taxa)}`);
   l.push(`*Total: ${brl(t.total)}*`);
-  let pg = `Pagamento: ${PAGAMENTOS[p.pagamento] || p.pagamento}`;
+  let pg = `*Pagamento:* ${PAGAMENTOS[p.pagamento] || p.pagamento}`;
   if (p.pagamento === "dinheiro" && t.trocoPara) pg += ` (troco para ${brl(t.trocoPara)})`;
   l.push(pg);
-  if (p.obs) l.push(`Obs: ${p.obs}`);
-  l.push("", "Para a loja abrir no app:", linkApp);
+  if (p.obs) l.push(`*Observação:* ${p.obs}`);
   return l.join("\n");
+}
+
+/** Tira a formatação do WhatsApp (*negrito*, _itálico_, ~riscado~) e espaços sobrando. */
+function limparLinha(s) {
+  return s.replace(/[*_~`‎‏]/g, "").replace(/\s+/g, " ").trim();
+}
+
+const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/**
+ * Lê de volta a mensagem do cardápio digital (colada ou compartilhada do WhatsApp).
+ * Tolera formatação removida, recuo perdido e linhas extras (encaminhada, data/hora).
+ * Os preços NÃO vêm da mensagem: ficam nulos e são definidos por `reprecificar`.
+ */
+export function lerMensagem(texto) {
+  const linhas = String(texto || "").split(/\r?\n/).map(limparLinha).filter(Boolean);
+  const p = {
+    origem: "whatsapp", entrega: true, pagamento: "pix", trocoPara: "", obs: "",
+    cliente: { nome: "", telefone: "", endereco: "", bairro: "", referencia: "" },
+    itens: [],
+  };
+  const campo = (linha, rotulo) => {
+    const m = linha.match(new RegExp("^" + rotulo + "\\s*:\\s*(.*)$", "i"));
+    return m ? m[1].trim() : null;
+  };
+  let atual = null;
+  for (const linha of linhas) {
+    let v;
+    const item = linha.match(/^[•·\-]?\s*(\d{1,2})\s*x\s+(.+?)(?:\s+[—–-]\s+R\$\s*[\d.,]+)?$/i);
+    if (item && !/^(taxa|total)/i.test(item[2])) {
+      atual = {
+        tamanhoId: "", nome: item[2].trim(), preco: null, qtd: Math.min(50, Math.max(1, Number(item[1]))),
+        complementos: [], adicionais: [], obs: "",
+      };
+      p.itens.push(atual);
+    } else if ((v = campo(linha, "complementos")) !== null && atual) {
+      atual.complementos = v.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20);
+    } else if ((v = campo(linha, "adicionais")) !== null && atual) {
+      atual.adicionais = v.split(",").map((x) => ({ nome: x.trim(), preco: null })).filter((a) => a.nome).slice(0, 20);
+    } else if ((v = campo(linha, "obs\\.? do copo")) !== null && atual) {
+      atual.obs = txt(v);
+    } else if ((v = campo(linha, "nome")) !== null) p.cliente.nome = txt(v, 80);
+    else if ((v = campo(linha, "whatsapp")) !== null) p.cliente.telefone = txt(v, 30);
+    else if ((v = campo(linha, "endere[cç]o")) !== null) { p.cliente.endereco = txt(v); p.entrega = true; }
+    else if ((v = campo(linha, "bairro")) !== null) p.cliente.bairro = txt(v, 80);
+    else if ((v = campo(linha, "refer[eê]ncia")) !== null) p.cliente.referencia = txt(v);
+    else if ((v = campo(linha, "observa[cç][aã]o")) !== null) p.obs = txt(v);
+    else if ((v = campo(linha, "pagamento")) !== null) {
+      const s = semAcento(v);
+      p.pagamento = s.startsWith("dinheiro") ? "dinheiro" : s.startsWith("cart") ? "cartao" : "pix";
+      const troco = v.match(/troco para R\$\s*([\d.]*\d(?:,\d{1,2})?)/i);
+      if (troco) p.trocoPara = String(Number(troco[1].replace(/\./g, "").replace(",", ".")));
+    } else if (/^retirada no local$/i.test(linha)) {
+      p.entrega = false;
+    }
+  }
+  if (!p.itens.length) throw new Error("Não encontrei nenhum açaí nessa mensagem. Copie a mensagem inteira do pedido.");
+  if (p.itens.length > MAX_ITENS) p.itens.length = MAX_ITENS;
+  return p;
 }
 
 /** Número de WhatsApp da loja no formato do wa.me (55 + DDD + número). */

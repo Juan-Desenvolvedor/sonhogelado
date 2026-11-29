@@ -1,6 +1,6 @@
 // pedir.js — cardápio digital do cliente: monta o pedido e envia pelo WhatsApp da loja.
 import { brl, subtotalItem, calcularTotais, validarItem } from "./pedido.js";
-import { codificar, mensagemParaLoja, normalizarCardapioPublico } from "./pedidoweb.js";
+import { mensagemParaLoja, normalizarCardapioPublico } from "./pedidoweb.js";
 
 const $ = (id) => document.getElementById(id);
 let cardapio;
@@ -165,8 +165,7 @@ $("btnEnviar").addEventListener("click", () => {
   if (pedido.pagamento === "dinheiro" && pedido.trocoPara && Number(pedido.trocoPara) < t.total) {
     return toast("O valor do troco é menor que o total.", true);
   }
-  const linkApp = new URL("./#importar=" + codificar(pedido), location.href).href;
-  const msg = mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega }, linkApp);
+  const msg = mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega });
   location.href = `https://wa.me/${cardapio.loja.whatsapp}?text=${encodeURIComponent(msg)}`;
 });
 

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  codificar, decodificar, reprecificar, mensagemParaLoja, numeroWhatsApp, normalizarCardapioPublico,
+  codificar, decodificar, reprecificar, mensagemParaLoja, lerMensagem, numeroWhatsApp, normalizarCardapioPublico,
 } from "../js/pedidoweb.js";
 import { CARDAPIO_EXEMPLO, LOJA_PADRAO, calcularTotais } from "../js/pedido.js";
 
@@ -80,14 +80,82 @@ test("reprecificar acha o tamanho pelo nome se o id mudou", () => {
   assert.equal(avisos.length, 0);
 });
 
-test("mensagem para a loja tem resumo, total e link", () => {
-  const m = mensagemParaLoja(pedidoCliente(), LOJA_PADRAO, "https://x/#importar=abc");
+test("mensagem para a loja: legível e sem link", () => {
+  const m = mensagemParaLoja(pedidoCliente(), LOJA_PADRAO);
   assert.ok(m.includes("*Nome:* João Ação"));
-  assert.ok(m.includes("Rua São José, 12 ap 3, Centro"));
+  assert.ok(m.includes("*Endereço:* Rua São José, 12 ap 3"));
   assert.ok(m.includes("2x Açaí 500 ml — R$ 46,00"));
+  assert.ok(m.includes("Complementos: Granola, Paçoca"));
   assert.ok(m.includes("*Total: R$ 53,00*"));
   assert.ok(m.includes("troco para R$ 100,00"));
-  assert.ok(m.endsWith("https://x/#importar=abc"));
+  assert.ok(!/https?:|importar/.test(m), "não pode ter link");
+});
+
+test("lerMensagem devolve o mesmo pedido que o cliente montou", () => {
+  const original = pedidoCliente({ cliente: { ...pedidoCliente().cliente, telefone: "(32) 99999-0000" } });
+  const lido = lerMensagem(mensagemParaLoja(original, LOJA_PADRAO));
+  assert.equal(lido.cliente.nome, "João Ação");
+  assert.equal(lido.cliente.telefone, "(32) 99999-0000");
+  assert.equal(lido.cliente.endereco, "Rua São José, 12 ap 3");
+  assert.equal(lido.cliente.bairro, "Centro");
+  assert.equal(lido.cliente.referencia, "Perto da praça");
+  assert.equal(lido.entrega, true);
+  assert.equal(lido.pagamento, "dinheiro");
+  assert.equal(lido.trocoPara, "100");
+  assert.equal(lido.obs, "Interfone quebrado");
+  assert.equal(lido.itens.length, 1);
+  assert.equal(lido.itens[0].qtd, 2);
+  assert.equal(lido.itens[0].nome, "Açaí 500 ml");
+  assert.deepEqual(lido.itens[0].complementos, ["Granola", "Paçoca"]);
+  assert.equal(lido.itens[0].adicionais[0].nome, "Nutella");
+  assert.equal(lido.itens[0].obs, "sem calda");
+  const { pedido, avisos } = reprecificar(lido, CARDAPIO_EXEMPLO);
+  assert.deepEqual(avisos, []);
+  assert.equal(calcularTotais({ ...pedido, taxaEntrega: 7 }).total, 53);
+});
+
+test("lerMensagem aguenta o que o WhatsApp faz com o texto", () => {
+  const m = mensagemParaLoja(pedidoCliente(), LOJA_PADRAO)
+    .replace(/\*/g, "")                    // formatação removida ao copiar
+    .split("\n").map((l) => l.trimStart()).join("\r\n"); // recuo perdido + CRLF
+  const encaminhada = "[29/11 18:02] João: Encaminhada\r\n" + m + "\r\n18:02";
+  const lido = lerMensagem(encaminhada);
+  assert.equal(lido.itens[0].qtd, 2);
+  assert.deepEqual(lido.itens[0].complementos, ["Granola", "Paçoca"]);
+  assert.equal(lido.trocoPara, "100");
+});
+
+test("lerMensagem: retirada, vários copos, troco com milhar", () => {
+  const p = pedidoCliente({
+    entrega: false, trocoPara: "1000",
+    itens: [
+      { tamanhoId: "t300", nome: "Açaí 300 ml", preco: 12, qtd: 1, complementos: [], adicionais: [], obs: "" },
+      { tamanhoId: "t700", nome: "Açaí 700 ml", preco: 24, qtd: 3, complementos: ["Mel"], adicionais: [{ nome: "Kiwi", preco: 3 }, { nome: "Nutella", preco: 5 }], obs: "" },
+    ],
+  });
+  const lido = lerMensagem(mensagemParaLoja(p, LOJA_PADRAO));
+  assert.equal(lido.entrega, false);
+  assert.equal(lido.itens.length, 2);
+  assert.equal(lido.itens[1].qtd, 3);
+  assert.deepEqual(lido.itens[1].adicionais.map((a) => a.nome), ["Kiwi", "Nutella"]);
+  assert.equal(lido.trocoPara, "1000");
+});
+
+test("lerMensagem: preço escrito pelo cliente é ignorado", () => {
+  const m = mensagemParaLoja(pedidoCliente(), LOJA_PADRAO).replace("R$ 46,00", "R$ 1,00").replace("R$ 53,00", "R$ 8,00");
+  const { pedido } = reprecificar(lerMensagem(m), CARDAPIO_EXEMPLO);
+  assert.equal(calcularTotais({ ...pedido, taxaEntrega: 7 }).total, 53);
+});
+
+test("lerMensagem: texto que não é pedido dá erro claro", () => {
+  assert.throws(() => lerMensagem("Oi, vocês estão abertos?"), /Não encontrei/);
+});
+
+test("item fora do cardápio vindo da mensagem fica com preço zero e aviso", () => {
+  const lido = lerMensagem("• 1x Açaí 1 litro — R$ 30,00");
+  const { pedido, avisos } = reprecificar(lido, CARDAPIO_EXEMPLO);
+  assert.equal(pedido.itens[0].preco, 0);
+  assert.ok(avisos[0].includes("1 litro"));
 });
 
 test("número do WhatsApp da loja", () => {

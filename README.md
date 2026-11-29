@@ -27,13 +27,16 @@ direto do celular Android. Não usa servidor, loja de apps nem dependências: é
 **Link para os clientes:** https://juan-desenvolvedor.github.io/termica-58/pedir.html
 
 1. O cliente monta o açaí, informa os dados e toca em **Enviar pedido**.
-2. O WhatsApp abre com a mensagem pronta para o número da loja, com um link "para a loja abrir no app".
-3. A loja toca no link: o pedido aparece preenchido no app. Os **preços são recalculados pelo cardápio da loja**
-   (o link não define o valor) e qualquer diferença aparece como aviso.
-4. **Salvar e imprimir.**
+2. O WhatsApp abre com o pedido escrito (só texto, sem link) para o número da loja.
+3. A loja traz o pedido para o app de dois jeitos:
+   - segura a mensagem → **Compartilhar** → **Sonho Gelado** (Web Share Target do app instalado), ou
+   - copia a mensagem e usa **Colar pedido do WhatsApp**.
+4. O app lê a mensagem e **recalcula os preços pelo cardápio da loja** (o valor escrito na mensagem é ignorado).
+5. **Salvar e imprimir.**
 
-Sem servidor: o pedido viaja dentro do link (JSON em base64url). O cardápio público fica em `cardapio.json`;
-no app, *Ajustes → Cardápio digital → Usar o cardápio do site* copia os mesmos preços para o celular.
+Sem servidor. O leitor aguenta o que o WhatsApp faz com o texto (formatação removida, recuo perdido,
+mensagem encaminhada). O cardápio público fica em `cardapio.json`; no app,
+*Ajustes → Cardápio digital → Usar o cardápio do site* copia os mesmos preços para o celular.
 
 ## Como usar
 
@@ -50,7 +53,7 @@ Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de 
 js/escpos.js   gerador de comandos ESC/POS (texto em Windows-1252, QR, raster, dithering)
 js/pix.js      BR Code do Pix (EMV + CRC16-CCITT), normalização de chave
 js/pedido.js   regras do pedido, totais, troco, vias de impressão, mensagem WhatsApp, fechamento
-js/pedidoweb.js pedido do cliente: link, mensagem, recálculo de preços
+js/pedidoweb.js pedido do cliente: mensagem, leitura da mensagem, recálculo de preços
 js/pedir.js    página do cardápio digital (pedir.html)
 js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
 js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão
@@ -62,7 +65,7 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 49 testes unitários (node --test)
+npm test                                   # 55 testes unitários (node --test)
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
