@@ -29,6 +29,24 @@ def main():
         page.click("#btnEnviar")
         assert "Adicione" in page.inner_text("#toast")
 
+        # esqueceu de tocar em "Adicionar": lembrete e "Adicionar e enviar"
+        page.click("text=Açaí 300 ml")
+        page.click("#complementos >> text=Mel")
+        assert "Adicionar" in page.inner_text("#barraQtd")
+        page.fill("#cliNome", "Ana")
+        page.fill("#cliEnd", "Rua A, 1")
+        page.click("#btnEnviar")
+        page.wait_for_selector("#dlgPendente[open]")
+        assert "1x Açaí 300 ml com Mel" in page.inner_text("#pendTexto")
+        assert page.is_hidden("#pendSem"), "sem itens no pedido não pode enviar vazio"
+        page.screenshot(path=f"{SAIDA}/c0-lembrete.png")
+        page.click("#pendAdicionar")
+        page.wait_for_timeout(400)
+        assert enviados and "1x Açaí 300 ml" in unquote(enviados[-1]), enviados
+        enviados.clear()
+        page.goto(BASE + "pedir.html")
+        page.wait_for_selector("#conteudo:not([hidden])")
+
         page.click("text=Açaí 500 ml")
         page.click("#complementos >> text=Granola")
         page.click("#complementos >> text=Paçoca")

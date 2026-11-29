@@ -104,6 +104,16 @@
     <button type="button" id="btnEnviar" class="btn whats"><svg><use href="#i-whats"/></svg>Enviar pedido</button>
   </div>
 
+  <dialog id="dlgPendente">
+    <h2>Faltou adicionar seu açaí</h2>
+    <p id="pendTexto" class="dlg-texto"></p>
+    <div class="dlg-botoes">
+      <button type="button" id="pendAdicionar" class="btn pri">Adicionar e enviar</button>
+      <button type="button" id="pendSem" class="btn sec">Enviar sem esse açaí</button>
+      <button type="button" id="pendVoltar" class="btn perigo">Voltar e editar</button>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script type="module" src="js/pedir.js"></script>

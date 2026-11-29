@@ -297,12 +297,14 @@ function renderMontagem() {
   $("btnAddItem").textContent = tam ? `Adicionar ${brl(valor)}` : "Escolha o tamanho";
   $("btnAddItem").disabled = !tam;
   $("btnAddItem").className = "btn largo " + (tam ? "pri" : "sec");
+  if (novo) atualizarFormulario();
 }
 
 $("qtdMenos").addEventListener("click", () => { itemAtual.qtd = Math.max(1, itemAtual.qtd - 1); renderMontagem(); });
 $("qtdMais").addEventListener("click", () => { itemAtual.qtd = Math.min(50, itemAtual.qtd + 1); renderMontagem(); });
 
-$("btnAddItem").addEventListener("click", () => {
+/** Coloca o copo em montagem no pedido. Retorna true se deu certo. */
+function adicionarItemAtual() {
   const tam = tamanhoAtual();
   const item = {
     tamanhoId: itemAtual.tamanhoId, nome: tam?.nome || "", preco: num(tam?.preco),
@@ -310,14 +312,16 @@ $("btnAddItem").addEventListener("click", () => {
     qtd: itemAtual.qtd, obs: $("obsItem").value.trim(),
   };
   const erros = validarItem(item, tam);
-  if (erros.length) return toast(erros[0], true);
+  if (erros.length) { toast(erros[0], true); return false; }
   novo.itens.push(item);
   itemAtual = itemVazio();
   $("obsItem").value = "";
   renderMontagem();
   atualizarFormulario();
-  toast("Açaí adicionado ✔");
-});
+  return true;
+}
+
+$("btnAddItem").addEventListener("click", () => { if (adicionarItemAtual()) toast("Açaí adicionado."); });
 
 function renderCarrinho() {
   $("cartaoCarrinho").hidden = novo.itens.length === 0;
@@ -362,8 +366,11 @@ function atualizarFormulario() {
   const p = lerFormulario();
   const t = calcularTotais(p);
   const n = p.itens.reduce((s, i) => s + i.qtd, 0);
-  $("barraQtd").textContent = n === 0 ? "Nenhum item"
+  const pendente = !!tamanhoAtual();
+  $("barraQtd").textContent = pendente ? "Toque em Adicionar para incluir o açaí"
+    : n === 0 ? "Nenhum item"
     : `${n} ${n === 1 ? "copo" : "copos"}` + (p.entrega && !ifood ? `, entrega ${brl(t.taxa)}` : "");
+  $("barraQtd").classList.toggle("pendente", pendente);
   $("barraValor").textContent = brl(n === 0 ? 0 : t.total);
   $("infoTroco").textContent = t.troco ? `Levar ${brl(t.troco)} de troco.` : "";
 }
@@ -386,6 +393,11 @@ function limparNovoPedido() {
 let ultimoPedido = null;
 
 $("btnFinalizar").addEventListener("click", async () => {
+  // açaí montado sem tocar em "Adicionar": entra no pedido automaticamente
+  if (tamanhoAtual()) {
+    if (!adicionarItemAtual()) return;
+    toast("O açaí em montagem foi incluído no pedido.");
+  }
   const p = lerFormulario();
   const erros = validarPedido(p);
   if (erros.length) return toast(erros[0], true);

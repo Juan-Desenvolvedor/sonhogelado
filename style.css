@@ -183,6 +183,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--acai); backgrou
 .barra-valor { display: flex; flex-direction: column; line-height: 1.05; }
 .barra-valor strong { font-size: 30px; font-weight: 800; letter-spacing: -.03em; }
 .barra-valor small { color: var(--cinza); font-size: 13px; margin-top: 4px; }
+.barra-valor small.pendente { color: var(--acai); font-weight: 700; }
 .barra-total .btn { flex: 0 0 auto; }
 
 /* ---------- abas ---------- */

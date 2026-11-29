@@ -87,6 +87,7 @@ function renderMontagem() {
   }));
 
   $("qtd").textContent = item.qtd;
+  if (pedido.cliente) atualizar(); // atualiza o aviso da barra
   const b = $("btnAddItem");
   b.disabled = !tam;
   b.className = "btn largo " + (tam ? "pri" : "sec");
@@ -96,22 +97,37 @@ function renderMontagem() {
 $("qtdMenos").addEventListener("click", () => { item.qtd = Math.max(1, item.qtd - 1); renderMontagem(); });
 $("qtdMais").addEventListener("click", () => { item.qtd = Math.min(20, item.qtd + 1); renderMontagem(); });
 
-$("btnAddItem").addEventListener("click", () => {
+/** Coloca o copo em montagem no pedido. Retorna true se deu certo. */
+function adicionarItem() {
   const tam = tamanho();
   const novo = {
     tamanhoId: tam?.id, nome: tam?.nome, preco: tam?.preco, qtd: item.qtd,
     complementos: [...item.complementos], adicionais: [...item.adicionais], obs: $("obsItem").value.trim(),
   };
   const erros = validarItem(novo, tam);
-  if (erros.length) return toast(erros[0], true);
+  if (erros.length) { toast(erros[0], true); return false; }
   pedido.itens.push(novo);
   item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
   $("obsItem").value = "";
   renderMontagem();
   atualizar();
+  return true;
+}
+
+$("btnAddItem").addEventListener("click", () => {
+  if (!adicionarItem()) return;
   toast("Adicionado ao seu pedido.");
   $("blocoCarrinho").scrollIntoView({ behavior: "smooth", block: "center" });
 });
+
+/** Há um copo escolhido que ainda não foi adicionado? */
+const emMontagem = () => !!tamanho();
+
+function descreverMontagem() {
+  const tam = tamanho();
+  const partes = [...item.complementos, ...item.adicionais.map((a) => a.nome)];
+  return `${item.qtd}x ${tam.nome}` + (partes.length ? ` com ${partes.join(", ")}` : "");
+}
 
 // ---------- pedido ----------
 function lerDados() {
@@ -147,8 +163,10 @@ function atualizar() {
   const t = calcularTotais(pedido);
   const n = pedido.itens.reduce((s, i) => s + i.qtd, 0);
   $("barraValor").textContent = brl(n ? t.total : 0);
-  $("barraQtd").textContent = n === 0 ? "Nenhum item"
+  $("barraQtd").textContent = emMontagem() ? "Toque em Adicionar para incluir o açaí"
+    : n === 0 ? "Nenhum item"
     : `${n} ${n === 1 ? "copo" : "copos"}` + (pedido.entrega ? `, entrega ${brl(t.taxa)}` : "");
+  $("barraQtd").classList.toggle("pendente", emMontagem());
 }
 
 ["cliNome", "cliTel", "cliEnd", "cliBairro", "cliRef", "trocoPara", "obsPedido"].forEach((id) => $(id).addEventListener("input", atualizar));
@@ -156,8 +174,35 @@ segmento("tipoEntrega", (v) => { pedido.entrega = v === "entrega"; atualizar(); 
 segmento("pagamento", (v) => { pedido.pagamento = v; atualizar(); });
 
 $("btnEnviar").addEventListener("click", () => {
-  lerDados();
   if (!cardapio.loja.aberto) return toast("A loja está fechada agora.", true);
+  if (emMontagem()) {
+    // o cliente montou o copo mas esqueceu de tocar em "Adicionar"
+    $("pendTexto").textContent = `Você montou ${descreverMontagem()}, mas ele ainda não está no pedido.`;
+    $("pendSem").hidden = pedido.itens.length === 0;
+    $("toast").hidden = true;
+    $("dlgPendente").showModal();
+    return;
+  }
+  enviar();
+});
+
+$("pendAdicionar").addEventListener("click", () => {
+  $("dlgPendente").close();
+  if (adicionarItem()) enviar();
+});
+$("pendSem").addEventListener("click", () => {
+  $("dlgPendente").close();
+  item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+  renderMontagem();
+  enviar();
+});
+$("pendVoltar").addEventListener("click", () => {
+  $("dlgPendente").close();
+  $("btnAddItem").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+function enviar() {
+  lerDados();
   if (!pedido.itens.length) return toast("Adicione pelo menos um açaí.", true);
   if (!pedido.cliente.nome) { $("cliNome").focus(); return toast("Informe seu nome.", true); }
   if (pedido.entrega && !pedido.cliente.endereco) { $("cliEnd").focus(); return toast("Informe o endereço de entrega.", true); }
@@ -167,7 +212,7 @@ $("btnEnviar").addEventListener("click", () => {
   }
   const msg = mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega });
   location.href = `https://wa.me/${cardapio.loja.whatsapp}?text=${encodeURIComponent(msg)}`;
-});
+}
 
 // ---------- início ----------
 async function iniciar() {

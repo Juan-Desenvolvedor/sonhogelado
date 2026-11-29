@@ -109,6 +109,15 @@ def main():
         page.click("#dlgFechar")
         assert page.is_visible("#cartaoCliente"), "voltar para WhatsApp mostra cliente"
 
+        # --- loja esqueceu de tocar em Adicionar: entra sozinho no pedido ---
+        page.evaluate("window.__bytes = []")
+        page.click("text=Açaí 300 ml")
+        page.click("#tipoEntrega >> text=Retirada")
+        page.click("#btnFinalizar")
+        esperar_impressao(page)
+        assert "1x A\xe7a\xed 300 ml" in texto(page), "copo em montagem não entrou no pedido"
+        page.click("#dlgFechar")
+
         # --- dinheiro com troco ---
         page.evaluate("window.__bytes = []")
         page.click("text=Açaí 700 ml")
@@ -125,8 +134,8 @@ def main():
 
         # --- pedidos do dia ---
         page.click(".abas >> text=Pedidos")
-        assert page.locator(".ped").count() == 3
-        assert page.inner_text("#kpiTotal") == "R$ 89,00", page.inner_text("#kpiTotal")  # 53 + 12 (iFood 300 ml) + 24
+        assert page.locator(".ped").count() == 4
+        assert page.inner_text("#kpiTotal") == "R$ 101,00", page.inner_text("#kpiTotal")  # 53 + 12 (iFood) + 12 + 24
         page.screenshot(path=f"{SAIDA}/04-pedidos.png", full_page=True)
         page.evaluate("window.__bytes = []")
         page.click("#btnFechamento")
@@ -143,7 +152,7 @@ def main():
         page.wait_for_timeout(500)
         assert "R$ 13,00" in page.inner_text("#tamanhos"), "cardápio não persistiu"
         page.click(".abas >> text=Pedidos")
-        assert page.locator(".ped").count() == 3, "pedidos não persistiram"
+        assert page.locator(".ped").count() == 4, "pedidos não persistiram"
         b.close()
 
     if erros:
