@@ -64,4 +64,6 @@ USB + Bluetooth 3.0/4.0. Todo trabalho começa com `ESC @`, `FS .` (desliga o mo
 - Integração oficial com a API do iFood (backend Flask) para receber os pedidos automaticamente
 - Receber pedidos pelo botão "Compartilhar" do Android
 
+Fonte: Figtree (SIL Open Font License), embutida em `fonts/` para funcionar offline.
+
 Licença MIT.

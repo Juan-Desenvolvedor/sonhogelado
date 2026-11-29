@@ -12,6 +12,7 @@ SAIDA = sys.argv[2] if len(sys.argv) > 2 else "/tmp"
 FAKE_BT = """
 window.__bytes = [];
 window.__jobs = 0;
+window.__falhas = 0;
 const ch = {
   uuid: '00002af1-0000-1000-8000-00805f9b34fb',
   properties: { writeWithoutResponse: true, write: true },
@@ -23,7 +24,9 @@ ch.service = svc;
 const dev = new EventTarget();
 dev.id = 'fake'; dev.name = 'BLUETOOTH PRINTER';
 dev.gatt = { connected: false,
-  async connect() { this.connected = true; return { getPrimaryServices: async () => [svc] }; },
+  async connect() {
+    if (window.__falhas > 0) { window.__falhas--; const e = new Error('GATT Server is disconnected.'); e.name = 'NetworkError'; throw e; }
+    this.connected = true; return { getPrimaryServices: async () => [svc] }; },
   disconnect() { this.connected = false; dev.dispatchEvent(new Event('gattserverdisconnected')); } };
 Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => dev } });
 """
@@ -50,6 +53,20 @@ def main():
         page.goto(URL)
         page.wait_for_timeout(500)
         page.screenshot(path=f"{SAIDA}/01-novo.png", full_page=True)
+
+        # --- conexão: falha 2 vezes e conecta na 3ª tentativa ---
+        page.evaluate("window.__falhas = 2")
+        page.click("#statusImp")
+        page.wait_for_function("document.querySelector('#statusImp').textContent.includes('Pronta')", timeout=15000)
+        # --- conexão: impressora não responde -> mensagem clara e esquece o aparelho ---
+        page.evaluate("navigator.bluetooth.requestDevice({}).then(d => d.gatt.disconnect())")
+        page.evaluate("window.__falhas = 99")
+        page.wait_for_timeout(300)
+        page.click("#statusImp")
+        page.wait_for_selector("#toast:not([hidden])", timeout=20000)
+        page.wait_for_function("document.querySelector('#toast').textContent.includes('não respondeu')", timeout=20000)
+        assert "Conectar" in page.inner_text("#statusImp"), page.inner_text("#statusImp")
+        page.evaluate("window.__falhas = 0")
 
         # --- pedido WhatsApp com Pix ---
         page.click("text=Açaí 500 ml")

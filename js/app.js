@@ -1,6 +1,6 @@
 // app.js — interface do app de pedidos da Sonho Gelado Açaí.
 import { EscPos, ditherFloydSteinberg, LARGURA_PONTOS } from "./escpos.js";
-import { Impressora } from "./ble.js";
+import { Impressora, mensagemErro } from "./ble.js";
 import { testeAcentos, testeRegua } from "./modelos.js";
 import {
   ORIGENS, PAGAMENTOS, brl, subtotalItem, calcularTotais, validarItem, validarPedido,
@@ -26,6 +26,17 @@ function h(tag, props = {}, ...filhos) {
   }
   for (const f of filhos.flat()) if (f != null && f !== false) e.append(f.nodeType ? f : String(f));
   return e;
+}
+
+/** Ícone SVG do sprite do index.html. */
+function icone(id) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", "#" + id);
+  svg.append(use);
+  return svg;
 }
 
 const num = (v) => {
@@ -56,14 +67,16 @@ function log(msg, erro = false) {
 // Impressora
 // ======================================================================
 function statusImp(texto, classe) {
-  const b = $("statusImp");
-  b.textContent = "🖨️ " + texto;
-  b.className = "chip-imp " + classe;
+  $("statusTxt").textContent = texto;
+  $("statusImp").className = "status-imp " + classe;
 }
 
 function atualizarStatus() {
   if (imp.conectada) statusImp("Pronta", "on");
   else statusImp(imp.device ? "Reconectar" : "Conectar", "off");
+  $("impInfo").textContent = imp.conectada
+    ? `Conectada: ${imp.device?.name || "impressora"}.`
+    : "Nenhuma impressora conectada. Ligue a impressora e toque em Escolher impressora.";
 }
 
 imp.addEventListener("log", (e) => log(e.detail));
@@ -74,11 +87,30 @@ imp.addEventListener("conectada", () => {
 });
 imp.addEventListener("desconectada", () => { atualizarStatus(); log("Impressora desconectou.", true); });
 
+/**
+ * Garante a conexão. Sem impressora escolhida, abre a lista do Chrome (precisa vir de um toque).
+ * Se a impressora salva não responder, ela é esquecida e o próximo toque abre a lista de novo.
+ */
 async function garantirConexao() {
   if (imp.conectada) return;
   statusImp("Conectando…", "busy");
-  if (imp.device) await imp.conectar();
-  else await imp.escolher(); // precisa ser chamado direto do toque (gesto do usuário)
+  if (!imp.device) return imp.escolher();
+  try {
+    await imp.conectar();
+  } catch (e) {
+    imp.esquecer();
+    const erro = new Error((mensagemErro(e) || e.message) + " Toque de novo para escolher a impressora.");
+    erro.name = "JaTratado";
+    throw erro;
+  }
+}
+
+/** Mostra o erro de conexão de forma útil; retorna false. */
+function avisarErro(e) {
+  atualizarStatus();
+  const msg = e?.name === "JaTratado" ? e.message : mensagemErro(e);
+  if (msg) { toast(msg, true); log(`${e?.name || "Erro"}: ${e?.message || e}`, true); }
+  return false;
 }
 
 async function imprimir(vias) {
@@ -91,25 +123,25 @@ async function imprimir(vias) {
     atualizarStatus();
     return true;
   } catch (e) {
-    atualizarStatus();
-    if (e?.name === "NotFoundError") { toast("Nenhuma impressora escolhida.", true); return false; }
-    log(e?.message || String(e), true);
-    toast("Não consegui imprimir: " + (e?.message || e), true);
-    return false;
+    return avisarErro(e);
   }
 }
 
 $("statusImp").addEventListener("click", async () => {
-  try { await garantirConexao(); toast("Impressora conectada."); }
-  catch (e) { if (e?.name !== "NotFoundError") toast(e.message, true); }
-  atualizarStatus();
+  if (imp.conectada) { irPara("ajustes"); return; }
+  try { await garantirConexao(); toast("Impressora conectada."); atualizarStatus(); }
+  catch (e) { avisarErro(e); }
 });
 $("btnConectar").addEventListener("click", async () => {
-  try { await imp.escolher(); toast("Impressora conectada."); }
-  catch (e) { if (e?.name !== "NotFoundError") toast(e.message, true); }
-  atualizarStatus();
+  statusImp("Conectando…", "busy");
+  try { await imp.escolher(); toast("Impressora conectada."); atualizarStatus(); }
+  catch (e) { avisarErro(e); }
 });
-$("btnDesconectar").addEventListener("click", () => { imp.desconectar(); atualizarStatus(); });
+$("btnDesconectar").addEventListener("click", () => {
+  imp.esquecer();
+  atualizarStatus();
+  toast("Impressora esquecida. Toque em Escolher impressora para conectar de novo.");
+});
 
 // ======================================================================
 // Logo (convertida para 1 bit, cacheada)
@@ -224,7 +256,7 @@ function renderMontagem() {
         if (t.gratis >= 0) itemAtual.complementos = itemAtual.complementos.slice(0, t.gratis);
         renderMontagem();
       },
-    }, h("b", {}, t.nome), h("span", {}, brl(num(t.preco))), h("small", {}, `${t.gratis} compl. grátis`)),
+    }, h("b", {}, t.nome), h("span", {}, brl(num(t.preco))), h("small", {}, `${t.gratis} complementos`)),
   ));
 
   const limite = tam ? tam.gratis : Infinity;
@@ -261,8 +293,9 @@ function renderMontagem() {
 
   $("qtd").textContent = itemAtual.qtd;
   const valor = tam ? subtotalItem({ ...itemAtual, preco: num(tam.preco) }) : 0;
-  $("btnAddItem").textContent = tam ? `Adicionar ao pedido · ${brl(valor)}` : "Escolha o tamanho";
+  $("btnAddItem").textContent = tam ? `Adicionar ${brl(valor)}` : "Escolha o tamanho";
   $("btnAddItem").disabled = !tam;
+  $("btnAddItem").className = "btn largo " + (tam ? "pri" : "sec");
 }
 
 $("qtdMenos").addEventListener("click", () => { itemAtual.qtd = Math.max(1, itemAtual.qtd - 1); renderMontagem(); });
@@ -298,7 +331,7 @@ function renderCarrinho() {
     h("button", {
       type: "button", class: "remover", ariaLabel: "Remover item",
       onclick: () => { novo.itens.splice(idx, 1); atualizarFormulario(); },
-    }, "×"),
+    }, icone("i-x")),
   )));
 }
 
@@ -328,8 +361,9 @@ function atualizarFormulario() {
   const p = lerFormulario();
   const t = calcularTotais(p);
   const n = p.itens.reduce((s, i) => s + i.qtd, 0);
-  $("barraQtd").textContent = `${n} ${n === 1 ? "item" : "itens"}` + (p.entrega && !ifood ? ` + entrega ${brl(t.taxa)}` : "");
-  $("barraValor").textContent = brl(t.total);
+  $("barraQtd").textContent = n === 0 ? "Nenhum item"
+    : `${n} ${n === 1 ? "copo" : "copos"}` + (p.entrega && !ifood ? `, entrega ${brl(t.taxa)}` : "");
+  $("barraValor").textContent = brl(n === 0 ? 0 : t.total);
   $("infoTroco").textContent = t.troco ? `Levar ${brl(t.troco)} de troco.` : "";
 }
 
@@ -358,16 +392,20 @@ $("btnFinalizar").addEventListener("click", async () => {
   ultimoPedido = salvo;
   abrirDialogo(salvo);
   const ok = await imprimir(viasDoPedido(salvo, loja(), logoRaster));
-  $("dlgTexto").textContent = textoDialogo(salvo) + (ok ? "" : " ⚠️ Não imprimiu — toque em “Imprimir de novo”.");
+  $("dlgAviso").hidden = ok;
+  $("dlgAviso").textContent = "O pedido foi salvo, mas não imprimiu. Conecte a impressora e toque em Imprimir de novo.";
 });
 
 function textoDialogo(p) {
   const t = calcularTotais(p);
-  return `${ORIGENS[p.origem]} · ${brl(t.total)} · ${PAGAMENTOS[p.pagamento]}.`;
+  const pg = { pix: "no Pix", dinheiro: "em dinheiro", cartao: "no cartão", pago: "pago no app" }[p.pagamento] || "";
+  return `${ORIGENS[p.origem]}, ${brl(t.total)} ${pg}.`;
 }
 
 function abrirDialogo(p) {
-  $("dlgTitulo").textContent = `Pedido ${numeroFormatado(p.numero)} salvo`;
+  $("dlgNumero").textContent = numeroFormatado(p.numero);
+  $("dlgTitulo").textContent = "Pedido salvo";
+  $("dlgAviso").hidden = true;
   $("dlgTexto").textContent = textoDialogo(p);
   const temWhats = p.origem !== "ifood";
   $("dlgWhats").hidden = !temWhats;
@@ -382,7 +420,12 @@ async function copiar(texto) {
 }
 
 $("dlgCopiar").addEventListener("click", () => ultimoPedido && copiar(mensagemWhatsApp(ultimoPedido, loja())));
-$("dlgReimprimir").addEventListener("click", () => ultimoPedido && imprimir(viasDoPedido(ultimoPedido, loja(), logoRaster)));
+$("dlgReimprimir").addEventListener("click", async () => {
+  if (!ultimoPedido) return;
+  const ok = await imprimir(viasDoPedido(ultimoPedido, loja(), logoRaster));
+  $("dlgAviso").hidden = ok;
+  if (ok) toast("Impresso.");
+});
 $("dlgFechar").addEventListener("click", () => { $("dlgPedido").close(); limparNovoPedido(); window.scrollTo({ top: 0 }); });
 
 // ======================================================================
@@ -394,8 +437,10 @@ function renderPedidos() {
   const r = resumoDia(lista);
   $("kpiQtd").textContent = r.qtd;
   $("kpiTotal").textContent = brl(r.total);
-  $("kpiDetalhe").textContent = Object.entries(r.porPagamento)
-    .map(([k, v]) => `${PAGAMENTOS[k] || k}: ${brl(v)}`).join(" · ") + (r.cancelados ? ` · ${r.cancelados} cancelado(s)` : "");
+  $("kpiDetalhe").replaceChildren(
+    ...Object.entries(r.porPagamento).map(([k, v]) => h("li", {}, `${PAGAMENTOS[k] || k} `, h("b", {}, brl(v)))),
+    ...(r.cancelados ? [h("li", {}, `${r.cancelados} ${r.cancelados === 1 ? "cancelado" : "cancelados"}`)] : []),
+  );
   $("semPedidos").hidden = lista.length > 0;
 
   $("listaPedidos").replaceChildren(...lista.map((p) => {
@@ -408,16 +453,16 @@ function renderPedidos() {
         h("span", { class: "ped-num" }, numeroFormatado(p.numero)),
         h("span", { class: "ped-total" }, brl(t.total)),
       ),
-      h("div", {},
+      h("div", { class: "ped-meta" },
         h("span", { class: "tag " + p.origem }, ORIGENS[p.origem] || p.origem),
         h("span", { class: "tag" }, PAGAMENTOS[p.pagamento] || p.pagamento),
         h("span", { class: "tag" }, hora),
       ),
-      h("p", { class: "ped-info" }, `${quem} — ${itens}`),
+      h("p", { class: "ped-info" }, h("b", {}, quem), h("br"), itens),
       h("div", { class: "ped-acoes" },
-        h("button", { type: "button", class: "btn peq", onclick: () => imprimir(viasDoPedido(p, loja(), logoRaster)) }, "🖨️ Imprimir"),
+        h("button", { type: "button", class: "btn sec peq", onclick: () => imprimir(viasDoPedido(p, loja(), logoRaster)) }, icone("i-imp"), "Imprimir"),
         p.origem !== "ifood"
-          ? h("a", { class: "btn peq", href: linkWhatsApp(p.cliente?.telefone, mensagemWhatsApp(p, loja())), target: "_blank", rel: "noopener" }, "💬 WhatsApp")
+          ? h("a", { class: "btn sec peq", href: linkWhatsApp(p.cliente?.telefone, mensagemWhatsApp(p, loja())), target: "_blank", rel: "noopener" }, icone("i-whats"), "WhatsApp")
           : null,
         h("button", {
           type: "button", class: "btn peq perigo",
@@ -501,7 +546,7 @@ function desenharEditor() {
       inp({ value: t.nome, oninput: (e) => { t.nome = e.target.value; } }),
       inp({ value: t.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", oninput: (e) => { t.preco = num(e.target.value); } }),
       inp({ value: t.gratis, type: "number", inputMode: "numeric", min: "0", oninput: (e) => { t.gratis = Math.max(0, Math.round(num(e.target.value))); } }),
-      h("button", { type: "button", class: "remover", ariaLabel: "Remover tamanho", onclick: () => { rascunho.tamanhos.splice(i, 1); desenharEditor(); } }, "×"),
+      h("button", { type: "button", class: "remover", ariaLabel: "Remover tamanho", onclick: () => { rascunho.tamanhos.splice(i, 1); desenharEditor(); } }, icone("i-x")),
     )),
   );
   $("edComplementos").value = rascunho.complementos.join("\n");
@@ -510,7 +555,7 @@ function desenharEditor() {
     ...rascunho.adicionais.map((a, i) => h("div", { class: "ed-linha adic" },
       inp({ value: a.nome, oninput: (e) => { a.nome = e.target.value; } }),
       inp({ value: a.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", oninput: (e) => { a.preco = num(e.target.value); } }),
-      h("button", { type: "button", class: "remover", ariaLabel: "Remover adicional", onclick: () => { rascunho.adicionais.splice(i, 1); desenharEditor(); } }, "×"),
+      h("button", { type: "button", class: "remover", ariaLabel: "Remover adicional", onclick: () => { rascunho.adicionais.splice(i, 1); desenharEditor(); } }, icone("i-x")),
     )),
   );
 }

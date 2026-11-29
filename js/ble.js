@@ -17,6 +17,30 @@ export const SERVICOS_CONHECIDOS = [
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Rejeita a promessa se ela demorar mais que `ms` (o gatt.connect do Android pode travar). */
+function comTempo(promessa, ms, msg) {
+  let t;
+  const limite = new Promise((_, rej) => {
+    t = setTimeout(() => { const e = new Error(msg); e.name = "TimeoutError"; rej(e); }, ms);
+  });
+  return Promise.race([promessa, limite]).finally(() => clearTimeout(t));
+}
+
+/** Traduz os erros do Web Bluetooth para algo que a pessoa consiga resolver. */
+export function mensagemErro(e) {
+  const m = (e && e.message) || String(e);
+  if (e?.name === "NotFoundError" && /cancel/i.test(m)) return null; // fechou a lista
+  if (e?.name === "NotFoundError" || /adapter|bluetooth.*(off|not available)/i.test(m)) {
+    return "Ligue o Bluetooth e a localização do celular e tente de novo.";
+  }
+  if (e?.name === "SecurityError") return "Toque no botão de conectar de novo.";
+  if (e?.name === "NotAllowedError") return "O Chrome bloqueou o Bluetooth. Libere em Configurações do site.";
+  if (e?.name === "TimeoutError" || e?.name === "NetworkError" || /GATT|connect/i.test(m)) {
+    return "A impressora não respondeu. Confira se está ligada, perto do celular e sem outro app conectado (feche o nRF Connect).";
+  }
+  return m;
+}
+
 export class Impressora extends EventTarget {
   constructor() {
     super();
@@ -41,16 +65,27 @@ export class Impressora extends EventTarget {
       acceptAllDevices: true,
       optionalServices: SERVICOS_CONHECIDOS,
     });
+    if (this.device && this.device !== device) this.esquecer();
     this._usar(device);
     return this.conectar();
   }
 
+  /** Solta a impressora atual: o próximo toque em "Conectar" abre a lista de novo. */
+  esquecer() {
+    this.desconexaoManual = true;
+    try { if (this.device?.gatt?.connected) this.device.gatt.disconnect(); } catch { /* ignora */ }
+    this.device = null;
+    this.caracteristica = null;
+    try { localStorage.removeItem("impressora.id"); } catch { /* sem storage */ }
+  }
+
   _usar(device) {
+    this.desconexaoManual = false;
     if (this.device === device) return;
     this.device = device;
-    this.desconexaoManual = false;
     try { localStorage.setItem("impressora.id", device.id); } catch { /* sem storage */ }
     device.addEventListener("gattserverdisconnected", () => {
+      if (this.device !== device) return;
       this.caracteristica = null;
       this._evento("desconectada");
       if (!this.desconexaoManual) this._reconectarAuto();
@@ -61,7 +96,7 @@ export class Impressora extends EventTarget {
   async _reconectarAuto() {
     for (const ms of [1000, 3000, 6000]) {
       await espera(ms);
-      if (this.conectada || this.desconexaoManual) return;
+      if (this.conectada || this.desconexaoManual || !this.device) return;
       try { await this.conectar(); return; } catch { /* tenta de novo */ }
     }
     this._log("Não consegui reconectar. Toque no status da impressora.");
@@ -69,7 +104,8 @@ export class Impressora extends EventTarget {
 
   /**
    * Reabre a última impressora usada sem mostrar a lista (quando o Chrome permite
-   * navigator.bluetooth.getDevices). Retorna true se conectou.
+   * navigator.bluetooth.getDevices). Se falhar, esquece o aparelho para o próximo
+   * toque abrir a lista normal.
    */
   async reconectarSalva() {
     if (!navigator.bluetooth?.getDevices) return false;
@@ -80,14 +116,44 @@ export class Impressora extends EventTarget {
     const d = devices.find((x) => x.id === id);
     if (!d) return false;
     this._usar(d);
-    try { await this.conectar(); return true; } catch { return false; }
+    try {
+      await this.conectar(1);
+      return true;
+    } catch {
+      this.device = null; // não fica preso num aparelho que não responde
+      return false;
+    }
   }
 
-  async conectar() {
+  /** Conecta com tempo limite e novas tentativas (o Android às vezes falha na 1ª). */
+  conectar(tentativas = 3) {
+    if (!this._conectando) {
+      this._conectando = this._conectarComTentativas(tentativas)
+        .finally(() => { this._conectando = null; });
+    }
+    return this._conectando;
+  }
+
+  async _conectarComTentativas(tentativas) {
     if (!this.device) throw new Error("Nenhuma impressora escolhida.");
-    this._log(`Conectando em ${this.device.name || "dispositivo sem nome"}…`);
-    const gatt = await this.device.gatt.connect();
-    const servicos = await gatt.getPrimaryServices();
+    let ultimoErro;
+    for (let i = 1; i <= tentativas; i++) {
+      try {
+        this._log(`Conectando em ${this.device.name || "impressora"} (tentativa ${i})…`);
+        return await this._conectarUmaVez();
+      } catch (e) {
+        ultimoErro = e;
+        this._log(`Falhou: ${e.name || ""} ${e.message}`);
+        try { this.device?.gatt?.disconnect(); } catch { /* ignora */ }
+        if (i < tentativas) await espera(700 * i);
+      }
+    }
+    throw ultimoErro;
+  }
+
+  async _conectarUmaVez() {
+    const gatt = await comTempo(this.device.gatt.connect(), 12000, "A impressora não respondeu.");
+    const servicos = await comTempo(gatt.getPrimaryServices(), 8000, "A impressora não mostrou os serviços.");
     this.descobertos = [];
     let escolhida = null;
 
@@ -105,10 +171,9 @@ export class Impressora extends EventTarget {
 
     if (!escolhida) {
       gatt.disconnect();
-      throw new Error(
-        "Nenhuma característica de escrita encontrada. Abra o nRF Connect, conecte, " +
-        "anote o UUID do serviço com WRITE e adicione em SERVICOS_CONHECIDOS (js/ble.js).",
-      );
+      const e = new Error("Esse aparelho não aceita impressão. Escolha a impressora na lista.");
+      e.name = "SemEscrita";
+      throw e;
     }
     this.caracteristica = escolhida;
     this._log(`Escrita em ${escolhida.service.uuid} → ${escolhida.uuid}`);
