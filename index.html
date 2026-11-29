@@ -18,6 +18,7 @@
     <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
     <symbol id="i-imp" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><path d="M7 14h10v6H7z"/></symbol>
     <symbol id="i-whats" viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/></symbol>
+    <symbol id="i-cardapio" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   </svg>
 
@@ -135,6 +136,47 @@
       <p id="semPedidos" class="vazio">Nenhum pedido neste dia. Os pedidos salvos aparecem aqui.</p>
     </section>
 
+    <!-- ===================== CARDÁPIO ===================== -->
+    <section id="tela-cardapio" class="tela" aria-label="Cardápio">
+      <div class="bloco">
+        <label class="interruptor">
+          <span><b>Loja aberta</b><small id="txtAberto">Clientes podem enviar pedidos.</small></span>
+          <input type="checkbox" id="cfgAberto" role="switch">
+        </label>
+        <label>Aviso no topo do cardápio <input id="cfgAviso" placeholder="Ex.: Hoje até 22h · Promoção de 500 ml"></label>
+        <div class="duas">
+          <label>Taxa de entrega (R$) <input id="cfgTaxaCard" type="number" inputmode="decimal" step="0.5" min="0"></label>
+          <label>WhatsApp dos pedidos <input id="cfgWhatsPed" inputmode="tel"></label>
+        </div>
+      </div>
+
+      <div class="bloco">
+        <h2>Tamanhos</h2>
+        <p class="dica">Nome, preço e quantos complementos grátis cada copo leva.</p>
+        <div id="edTamanhos"></div>
+        <button type="button" id="addTamanho" class="btn sec">Adicionar tamanho</button>
+      </div>
+
+      <div class="bloco">
+        <h2>Complementos grátis</h2>
+        <div id="edComplementos"></div>
+        <button type="button" id="addComplemento" class="btn sec">Adicionar complemento</button>
+      </div>
+
+      <div class="bloco">
+        <h2>Adicionais pagos</h2>
+        <div id="edAdicionais"></div>
+        <button type="button" id="addAdicional" class="btn sec">Adicionar adicional</button>
+      </div>
+
+      <div class="bloco">
+        <p id="cardStatus" class="dica"></p>
+        <button type="button" id="btnSalvarCardapio" class="btn pri largo">Salvar e publicar no site</button>
+        <button type="button" id="btnDesfazerCardapio" class="btn sec largo">Desfazer alterações</button>
+      </div>
+      <div class="espaco-barra" style="height:16px"></div>
+    </section>
+
     <!-- ===================== AJUSTES ===================== -->
     <section id="tela-ajustes" class="tela" aria-label="Ajustes">
       <details class="grupo" open>
@@ -203,18 +245,15 @@
       </details>
 
       <details class="grupo">
-        <summary>Cardápio</summary>
-        <h3>Tamanhos</h3>
-        <p class="dica">Nome, preço e quantos complementos grátis cada copo leva.</p>
-        <div id="edTamanhos"></div>
-        <button type="button" id="addTamanho" class="btn sec">Adicionar tamanho</button>
-        <h3>Complementos grátis</h3>
-        <p class="dica">Um por linha.</p>
-        <textarea id="edComplementos" rows="8"></textarea>
-        <h3>Adicionais pagos</h3>
-        <div id="edAdicionais"></div>
-        <button type="button" id="addAdicional" class="btn sec">Adicionar adicional</button>
-        <button type="button" id="btnSalvarCardapio" class="btn pri largo">Salvar cardápio</button>
+        <summary>Publicação do site</summary>
+        <p class="dica">Para o botão Publicar da aba Cardápio funcionar, cole aqui o código de acesso do GitHub (configurado uma vez pelo Juan). Ele fica guardado só neste celular.</p>
+        <p id="pubStatus" class="dica"></p>
+        <label>Código de acesso <input id="pubToken" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+        <label>Repositório <input id="pubRepo" autocomplete="off"></label>
+        <div class="grade2">
+          <button type="button" id="btnPubSalvar" class="btn pri">Salvar e testar</button>
+          <button type="button" id="btnPubApagar" class="btn sec">Remover código</button>
+        </div>
       </details>
 
       <details class="grupo">
@@ -240,6 +279,7 @@
   <nav class="abas" aria-label="Navegação">
     <button type="button" data-tela="novo" class="sel"><svg><use href="#i-novo"/></svg><span>Novo pedido</span></button>
     <button type="button" data-tela="pedidos"><svg><use href="#i-lista"/></svg><span>Pedidos</span></button>
+    <button type="button" data-tela="cardapio"><svg><use href="#i-cardapio"/></svg><span>Cardápio</span></button>
     <button type="button" data-tela="ajustes"><svg><use href="#i-ajustes"/></svg><span>Ajustes</span></button>
   </nav>
 

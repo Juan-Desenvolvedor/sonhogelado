@@ -8,6 +8,10 @@ import {
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
 import { decodificar, reprecificar, normalizarCardapioPublico, lerMensagem } from "./pedidoweb.js";
+import {
+  montarCardapioPublico, validarCardapioPublico, publicarCardapio, testarAcesso,
+  lerConfig, salvarConfig, apagarConfig, REPO_PADRAO,
+} from "./publicar.js";
 
 const $ = (id) => document.getElementById(id);
 const store = new Store();
@@ -210,6 +214,7 @@ function irPara(tela) {
   $("barraTotal").hidden = tela !== "novo";
   if (tela === "pedidos") renderPedidos();
   if (tela === "ajustes") preencherAjustes();
+  if (tela === "cardapio" && !editado) renderEditorCardapio();
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll(".abas button").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.tela)));
@@ -510,7 +515,10 @@ function preencherAjustes() {
   for (const [id, k] of Object.entries(camposLoja)) $(id).value = loja()[k] ?? "";
   $("cfgMontagem").checked = !!loja().imprimirMontagem;
   $("cfgLogo").checked = !!loja().imprimirLogo;
-  renderEditorCardapio();
+  const cfg = lerConfig();
+  $("pubToken").value = cfg.token ? "••••••••••••" : "";
+  $("pubRepo").value = cfg.repo || REPO_PADRAO;
+  $("pubStatus").textContent = cfg.token ? "Código de acesso salvo neste celular." : "Nenhum código de acesso salvo.";
 }
 
 $("btnSalvarLoja").addEventListener("click", () => {
@@ -544,59 +552,169 @@ $("cfgLogoPadrao").addEventListener("click", async () => {
   toast("Logo original restaurada.");
 });
 
-// ---------- editor de cardápio ----------
+// ---------- aba Cardápio (editar e publicar no site) ----------
 let rascunho;
+let editado = false;
 
 function renderEditorCardapio() {
-  rascunho = JSON.parse(JSON.stringify(cardapio()));
+  rascunho = {
+    cardapio: JSON.parse(JSON.stringify(cardapio())),
+    aberto: loja().aberto !== false,
+    aviso: loja().aviso || "",
+    taxa: loja().taxaEntrega,
+    whats: loja().whatsappPedidos || loja().telefone || "",
+  };
+  editado = false;
+  $("cfgAberto").checked = rascunho.aberto;
+  $("cfgAviso").value = rascunho.aviso;
+  $("cfgTaxaCard").value = rascunho.taxa;
+  $("cfgWhatsPed").value = rascunho.whats;
+  atualizarTextoAberto();
   desenharEditor();
 }
+
+function atualizarTextoAberto() {
+  $("txtAberto").textContent = $("cfgAberto").checked
+    ? "Clientes podem enviar pedidos."
+    : "O cardápio mostra que a loja está fechada.";
+}
+
+const marcar = () => { editado = true; $("cardStatus").textContent = "Alterações não publicadas."; $("cardStatus").className = "dica"; };
 
 function desenharEditor() {
-  const inp = (props) => h("input", props);
+  const c = rascunho.cardapio;
+  const inp = (props) => h("input", { ...props, oninput: (e) => { props.oninput(e); marcar(); } });
+  const remover = (lista, i, rotulo) => h("button", {
+    type: "button", class: "remover", ariaLabel: "Remover " + rotulo,
+    onclick: () => { lista.splice(i, 1); marcar(); desenharEditor(); },
+  }, icone("i-x"));
+
   $("edTamanhos").replaceChildren(
     h("div", { class: "ed-linha ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {}, "Grátis"), h("span", {})),
-    ...rascunho.tamanhos.map((t, i) => h("div", { class: "ed-linha" },
-      inp({ value: t.nome, oninput: (e) => { t.nome = e.target.value; } }),
-      inp({ value: t.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", oninput: (e) => { t.preco = num(e.target.value); } }),
-      inp({ value: t.gratis, type: "number", inputMode: "numeric", min: "0", oninput: (e) => { t.gratis = Math.max(0, Math.round(num(e.target.value))); } }),
-      h("button", { type: "button", class: "remover", ariaLabel: "Remover tamanho", onclick: () => { rascunho.tamanhos.splice(i, 1); desenharEditor(); } }, icone("i-x")),
+    ...c.tamanhos.map((t, i) => h("div", { class: "ed-linha" },
+      inp({ value: t.nome, ariaLabel: "Nome do tamanho", oninput: (e) => { t.nome = e.target.value; } }),
+      inp({ value: t.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", ariaLabel: "Preço", oninput: (e) => { t.preco = num(e.target.value); } }),
+      inp({ value: t.gratis, type: "number", inputMode: "numeric", min: "0", ariaLabel: "Complementos grátis", oninput: (e) => { t.gratis = Math.max(0, Math.round(num(e.target.value))); } }),
+      remover(c.tamanhos, i, "tamanho"),
     )),
   );
-  $("edComplementos").value = rascunho.complementos.join("\n");
+  $("edComplementos").replaceChildren(...c.complementos.map((nome, i) => h("div", { class: "ed-linha comp" },
+    inp({ value: nome, ariaLabel: "Complemento", oninput: (e) => { c.complementos[i] = e.target.value; } }),
+    remover(c.complementos, i, "complemento"),
+  )));
   $("edAdicionais").replaceChildren(
     h("div", { class: "ed-linha adic ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {})),
-    ...rascunho.adicionais.map((a, i) => h("div", { class: "ed-linha adic" },
-      inp({ value: a.nome, oninput: (e) => { a.nome = e.target.value; } }),
-      inp({ value: a.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", oninput: (e) => { a.preco = num(e.target.value); } }),
-      h("button", { type: "button", class: "remover", ariaLabel: "Remover adicional", onclick: () => { rascunho.adicionais.splice(i, 1); desenharEditor(); } }, icone("i-x")),
+    ...c.adicionais.map((a, i) => h("div", { class: "ed-linha adic" },
+      inp({ value: a.nome, ariaLabel: "Nome do adicional", oninput: (e) => { a.nome = e.target.value; } }),
+      inp({ value: a.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", ariaLabel: "Preço", oninput: (e) => { a.preco = num(e.target.value); } }),
+      remover(c.adicionais, i, "adicional"),
     )),
   );
 }
 
-$("edComplementos").addEventListener("input", (e) => {
-  rascunho.complementos = e.target.value.split("\n");
-});
+function focarUltimo(id) {
+  const campos = $(id).querySelectorAll("input");
+  campos[id === "edComplementos" ? campos.length - 1 : campos.length - (id === "edTamanhos" ? 3 : 2)]?.focus();
+}
+
 $("addTamanho").addEventListener("click", () => {
-  rascunho.tamanhos.push({ id: "t" + Date.now().toString(36), nome: "Açaí ", preco: 0, gratis: 3 });
-  desenharEditor();
+  rascunho.cardapio.tamanhos.push({ id: "t" + Date.now().toString(36), nome: "Açaí ", preco: 0, gratis: 3 });
+  marcar(); desenharEditor(); focarUltimo("edTamanhos");
+});
+$("addComplemento").addEventListener("click", () => {
+  rascunho.cardapio.complementos.push("");
+  marcar(); desenharEditor(); focarUltimo("edComplementos");
 });
 $("addAdicional").addEventListener("click", () => {
-  rascunho.adicionais.push({ nome: "", preco: 0 });
-  desenharEditor();
+  rascunho.cardapio.adicionais.push({ nome: "", preco: 0 });
+  marcar(); desenharEditor(); focarUltimo("edAdicionais");
 });
-$("btnSalvarCardapio").addEventListener("click", () => {
+$("cfgAberto").addEventListener("change", () => { atualizarTextoAberto(); marcar(); });
+["cfgAviso", "cfgTaxaCard", "cfgWhatsPed"].forEach((id) => $(id).addEventListener("input", marcar));
+$("btnDesfazerCardapio").addEventListener("click", () => {
+  renderEditorCardapio();
+  $("cardStatus").textContent = "Alterações desfeitas.";
+});
+
+function statusCardapio(msg, tipo = "") {
+  $("cardStatus").textContent = msg;
+  $("cardStatus").className = "dica " + tipo;
+}
+
+$("btnSalvarCardapio").addEventListener("click", async () => {
+  const c = rascunho.cardapio;
   const limpo = {
-    tamanhos: rascunho.tamanhos.filter((t) => t.nome.trim()).map((t) => ({ ...t, nome: t.nome.trim() })),
-    complementos: [...new Set(rascunho.complementos.map((c) => c.trim()).filter(Boolean))],
-    adicionais: rascunho.adicionais.filter((a) => a.nome.trim()).map((a) => ({ nome: a.nome.trim(), preco: num(a.preco) })),
+    tamanhos: c.tamanhos.filter((t) => t.nome.trim()).map((t) => ({ ...t, nome: t.nome.trim() })),
+    complementos: [...new Set(c.complementos.map((x) => x.trim()).filter(Boolean))],
+    adicionais: c.adicionais.filter((a) => a.nome.trim()).map((a) => ({ nome: a.nome.trim(), preco: num(a.preco) })),
   };
-  if (!limpo.tamanhos.length) return toast("Cadastre pelo menos um tamanho.", true);
+  const novaLoja = {
+    ...loja(),
+    aberto: $("cfgAberto").checked,
+    aviso: $("cfgAviso").value.trim(),
+    taxaEntrega: num($("cfgTaxaCard").value),
+    whatsappPedidos: $("cfgWhatsPed").value.trim(),
+  };
+  const publico = montarCardapioPublico({ loja: novaLoja, cardapio: limpo });
+  const erros = validarCardapioPublico(publico);
+  if (erros.length) { statusCardapio(erros[0], "erro"); toast(erros[0], true); return; }
+
+  // 1) salva no celular (vale para o app na hora)
   store.estado.cardapio = limpo;
-  store.salvar() ? toast("Cardápio salvo.") : toast("Não consegui salvar.", true);
+  store.estado.loja = novaLoja;
+  if (!store.salvar()) { statusCardapio("Não consegui salvar no celular.", "erro"); return; }
   itemAtual = itemVazio();
   renderMontagem();
+  $("taxa").value = novaLoja.taxaEntrega;
+  atualizarFormulario();
   renderEditorCardapio();
+
+  // 2) publica no site
+  const cfg = lerConfig();
+  if (!cfg.token) {
+    statusCardapio("Salvo neste celular. Para atualizar o site, configure a Publicação do site em Ajustes.", "erro");
+    toast("Salvo no app. O site ainda não foi atualizado.");
+    return;
+  }
+  const b = $("btnSalvarCardapio");
+  b.disabled = true;
+  b.textContent = "Publicando…";
+  try {
+    await publicarCardapio(publico, { token: cfg.token, repo: cfg.repo || REPO_PADRAO });
+    const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    statusCardapio(`Publicado às ${hora}. O site atualiza em 1 a 2 minutos.`, "ok");
+    toast("Cardápio publicado.");
+  } catch (e) {
+    statusCardapio("Salvo no app, mas não publicou: " + e.message, "erro");
+    toast(e.message, true);
+  } finally {
+    b.disabled = false;
+    b.textContent = "Salvar e publicar no site";
+  }
+});
+
+// ---------- publicação: código de acesso ----------
+$("btnPubSalvar").addEventListener("click", async () => {
+  const atual = lerConfig();
+  const digitado = $("pubToken").value.trim();
+  const token = digitado && !digitado.startsWith("•") ? digitado : atual.token;
+  const repo = $("pubRepo").value.trim() || REPO_PADRAO;
+  $("pubStatus").textContent = "Testando…";
+  try {
+    await testarAcesso({ token, repo });
+    salvarConfig({ token, repo });
+    preencherAjustes();
+    $("pubStatus").textContent = "Tudo certo: este celular já pode publicar o cardápio.";
+    toast("Publicação configurada.");
+  } catch (e) {
+    $("pubStatus").textContent = e.message;
+    toast(e.message, true);
+  }
+});
+$("btnPubApagar").addEventListener("click", () => {
+  apagarConfig();
+  preencherAjustes();
+  toast("Código de acesso removido deste celular.");
 });
 
 // ---------- backup ----------
@@ -719,7 +837,8 @@ $("btnSyncCardapio").addEventListener("click", async () => {
     const c = normalizarCardapioPublico(await r.json());
     if (!confirm(`Substituir o cardápio do app pelo do site (${c.tamanhos.length} tamanhos, ${c.adicionais.length} adicionais)?`)) return;
     store.estado.cardapio = { tamanhos: c.tamanhos, complementos: c.complementos, adicionais: c.adicionais };
-    loja().taxaEntrega = c.loja.taxaEntrega;
+    Object.assign(loja(), { taxaEntrega: c.loja.taxaEntrega, aberto: c.loja.aberto, aviso: c.loja.aviso });
+    renderEditorCardapio();
     store.salvar();
     itemAtual = itemVazio();
     renderMontagem();

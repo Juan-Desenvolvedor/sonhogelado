@@ -34,6 +34,10 @@ direto do celular Android. Não usa servidor, loja de apps nem dependências: é
 4. O app lê a mensagem e **recalcula os preços pelo cardápio da loja** (o valor escrito na mensagem é ignorado).
 5. **Salvar e imprimir.**
 
+**Editar o cardápio pelo app:** aba **Cardápio** → loja aberta/fechada, aviso, taxa, tamanhos, complementos e
+adicionais → **Salvar e publicar no site**. O app grava o `cardapio.json` no GitHub pela API, com um token
+*fine-grained* (só `Contents: read and write` neste repositório) guardado apenas no celular da loja e fora do backup.
+
 Sem servidor. O leitor aguenta o que o WhatsApp faz com o texto (formatação removida, recuo perdido,
 mensagem encaminhada). O cardápio público fica em `cardapio.json`; no app,
 *Ajustes → Cardápio digital → Usar o cardápio do site* copia os mesmos preços para o celular.
@@ -55,6 +59,7 @@ js/pix.js      BR Code do Pix (EMV + CRC16-CCITT), normalização de chave
 js/pedido.js   regras do pedido, totais, troco, vias de impressão, mensagem WhatsApp, fechamento
 js/pedidoweb.js pedido do cliente: mensagem, leitura da mensagem, recálculo de preços
 js/pedir.js    página do cardápio digital (pedir.html)
+js/publicar.js publica o cardapio.json no GitHub (API contents)
 js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
 js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão
 js/app.js      interface
@@ -65,7 +70,7 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 55 testes unitários (node --test)
+npm test                                   # 62 testes unitários (node --test)
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app

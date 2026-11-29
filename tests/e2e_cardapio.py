@@ -2,6 +2,8 @@
 
 Uso: python3 -m http.server 8765 & python3 tests/e2e_cardapio.py
 """
+import base64
+import json
 import re
 import sys
 from urllib.parse import unquote, quote
@@ -76,8 +78,7 @@ def main():
         app = ctx.new_page()
         app.on("pageerror", lambda e: erros.append(str(e)))
         app.goto(BASE)
-        app.click(".abas >> text=Ajustes")
-        app.click("summary:has-text('Cardápio') >> nth=1")
+        app.click(".abas >> text=Cardápio")
         app.click("#btnSalvarCardapio")
         app.evaluate("""() => {
           const k = 'sonhogelado.v1';
@@ -113,6 +114,51 @@ def main():
         app.goto(BASE + "#importar=xyz")
         app.wait_for_selector("#toast:not([hidden])")
         assert "inválido" in app.inner_text("#toast")
+        # --- publicar o cardápio no site (API do GitHub simulada) ---
+        puts = []
+        def github(route):
+            req = route.request
+            if req.method == "PUT":
+                puts.append(json.loads(req.post_data))
+                route.fulfill(status=200, content_type="application/json", body='{"commit":{"sha":"c1"}}')
+            elif req.url.endswith("/repos/Juan-Desenvolvedor/termica-58"):
+                route.fulfill(status=200, content_type="application/json", body='{"permissions":{"push":true}}')
+            else:
+                route.fulfill(status=200, content_type="application/json", body='{"sha":"old"}')
+        app.route("https://api.github.com/**", github)
+        app.goto(BASE)
+        app.click(".abas >> text=Ajustes")
+        app.click("summary:has-text('Publicação do site')")
+        app.fill("#pubToken", "github_pat_TESTE")
+        app.click("#btnPubSalvar")
+        app.wait_for_function("document.querySelector('#pubStatus').textContent.includes('Tudo certo')")
+        assert app.input_value("#pubToken").startswith("•"), "o código não pode aparecer na tela"
+        app.click(".abas >> text=Cardápio")
+        app.click("#cfgAberto")  # fecha a loja
+        app.fill("#cfgAviso", "Voltamos amanhã às 14h")
+        app.locator("#edAdicionais .ed-linha:not(.ed-cab) input").nth(1).fill("6")  # Nutella R$ 6
+        app.click("#btnSalvarCardapio")
+        app.wait_for_function("document.querySelector('#cardStatus').textContent.includes('Publicado')")
+        assert len(puts) == 1 and puts[0].get("sha") == "old" and puts[0]["branch"] == "main", [{k: v for k, v in x.items() if k != "content"} for x in puts]
+        publicado = json.loads(base64.b64decode(puts[0]["content"]).decode("utf-8"))
+        assert publicado["loja"]["aberto"] is False and publicado["loja"]["aviso"] == "Voltamos amanhã às 14h"
+        assert publicado["adicionais"][0] == {"nome": "Nutella", "preco": 6}
+        app.screenshot(path=f"{SAIDA}/c4-aba-cardapio.png", full_page=True)
+
+        # backup não leva o código de acesso
+        with app.expect_download() as dl:
+            app.click(".abas >> text=Ajustes")
+            app.click("summary:has-text('Backup')")
+            app.click("#btnExportar")
+        assert "github_pat" not in open(dl.value.path()).read()
+
+        # cliente vê a loja fechada (cardapio.json servido com o conteúdo publicado)
+        cli = b.new_context(service_workers="block").new_page()
+        cli.route("**/cardapio.json", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(publicado)))
+        cli.goto(BASE + "pedir.html")
+        cli.wait_for_selector("#avisoLoja:not([hidden])")
+        assert "fechados" in cli.inner_text("#avisoLoja")
+        assert cli.is_disabled("#btnEnviar")
         b.close()
 
     if erros:

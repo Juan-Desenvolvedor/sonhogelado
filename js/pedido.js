@@ -39,6 +39,9 @@ export const LOJA_PADRAO = {
   taxaEntrega: 7,
   imprimirMontagem: true,
   imprimirLogo: true,
+  aberto: true,
+  aviso: "",
+  whatsappPedidos: "32988976551",
 };
 
 export const brl = (v) => "R$ " + (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");

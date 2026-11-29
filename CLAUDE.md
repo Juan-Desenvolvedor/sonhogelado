@@ -14,6 +14,8 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/pix.js`: BR Code Pix (puro, testado contra o exemplo do Bacen).
 - `js/pedido.js`: regras do pedido, vias de impressão, WhatsApp, fechamento (puro).
 - `js/store.js`: localStorage + backup; `normalizar()` valida tudo que entra.
+- `js/pedidoweb.js`: mensagem do cliente (sem link) e leitura dela; preços sempre recalculados.
+- `js/publicar.js`: grava cardapio.json via API do GitHub. Token só em localStorage próprio, nunca no backup nem na tela.
 - `js/modelos.js`: páginas de teste da impressora.
 - `js/app.js`: só a ligação com a interface.
 
@@ -28,3 +30,4 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - Ao adicionar um arquivo novo, inclua-o na lista `ARQUIVOS` do `sw.js` e incremente `VERSAO`.
 - Interface pensada para uso rápido: botões grandes (≥ 44 px), poucas telas, nada de jargão.
 - Valores em reais como número; sempre arredondar em centavos (`arred`).
+- O service worker só intercepta GET do próprio site (nunca a API do GitHub).

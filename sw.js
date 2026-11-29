@@ -1,9 +1,9 @@
 // sw.js — cache do app para abrir offline (a impressão em si não precisa de internet).
-const VERSAO = "sonhogelado-v6";
+const VERSAO = "sonhogelado-v8";
 const ARQUIVOS = [
   "./", "index.html", "style.css", "manifest.json",
   "js/app.js", "js/ble.js", "js/escpos.js", "js/modelos.js", "js/pedido.js", "js/pix.js", "js/store.js",
-  "pedir.html", "js/pedir.js", "js/pedidoweb.js", "cardapio.json",
+  "pedir.html", "js/pedir.js", "js/pedidoweb.js", "js/publicar.js", "cardapio.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/logo-print.png", "fonts/figtree.woff2",
 ];
 
@@ -22,6 +22,8 @@ self.addEventListener("activate", (e) => {
 // rede primeiro, cache como reserva: atualizações aparecem logo, e offline continua funcionando
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  // só arquivos do próprio site: nunca cachear a API do GitHub nem outros domínios
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then((r) => {

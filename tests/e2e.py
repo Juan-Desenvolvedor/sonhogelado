@@ -143,14 +143,17 @@ def main():
         assert "TOTAL DO DIA" in texto(page)
 
         # --- ajustes: cardápio e persistência ---
-        page.click(".abas >> text=Ajustes")
-        page.click("summary:has-text('Cardápio') >> nth=1")
+        page.click(".abas >> text=Cardápio")
         page.locator("#edTamanhos .ed-linha:not(.ed-cab) input").nth(1).fill("13")
+        page.click("#addComplemento")
+        page.locator("#edComplementos input").last.fill("Castanha")
         page.click("#btnSalvarCardapio")
+        assert "configure a Publicação" in page.inner_text("#cardStatus"), page.inner_text("#cardStatus")
         page.screenshot(path=f"{SAIDA}/05-ajustes.png", full_page=True)
         page.reload()
         page.wait_for_timeout(500)
         assert "R$ 13,00" in page.inner_text("#tamanhos"), "cardápio não persistiu"
+        assert "Castanha" in page.inner_text("#complementos"), "complemento novo não persistiu"
         page.click(".abas >> text=Pedidos")
         assert page.locator(".ped").count() == 4, "pedidos não persistiram"
         b.close()
