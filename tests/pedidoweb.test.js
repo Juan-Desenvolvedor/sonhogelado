@@ -1,0 +1,104 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  codificar, decodificar, reprecificar, mensagemParaLoja, numeroWhatsApp, normalizarCardapioPublico,
+} from "../js/pedidoweb.js";
+import { CARDAPIO_EXEMPLO, LOJA_PADRAO, calcularTotais } from "../js/pedido.js";
+
+const pedidoCliente = (o = {}) => ({
+  origem: "whatsapp", entrega: true, pagamento: "dinheiro", trocoPara: "100", obs: "Interfone quebrado",
+  cliente: { nome: "João Ação", telefone: "", endereco: "Rua São José, 12 ap 3", bairro: "Centro", referencia: "Perto da praça" },
+  itens: [{
+    tamanhoId: "t500", nome: "Açaí 500 ml", preco: 18, qtd: 2,
+    complementos: ["Granola", "Paçoca"], adicionais: [{ nome: "Nutella", preco: 5 }], obs: "sem calda",
+  }],
+  ...o,
+});
+
+test("codificar e decodificar preservam o pedido (com acentos)", () => {
+  const cod = codificar(pedidoCliente());
+  assert.match(cod, /^[A-Za-z0-9_-]+$/, "só caracteres seguros para URL");
+  const d = decodificar(cod);
+  assert.equal(d.cliente.nome, "João Ação");
+  assert.equal(d.cliente.endereco, "Rua São José, 12 ap 3");
+  assert.equal(d.itens[0].qtd, 2);
+  assert.deepEqual(d.itens[0].complementos, ["Granola", "Paçoca"]);
+  assert.deepEqual(d.itens[0].adicionais, [{ nome: "Nutella", preco: 5 }]);
+  assert.equal(d.pagamento, "dinheiro");
+  assert.equal(d.trocoPara, "100");
+  assert.equal(d.entrega, true);
+});
+
+test("link quebrado gera erro claro", () => {
+  assert.throws(() => decodificar("abc"), /inválido/);
+  assert.throws(() => decodificar(""), /inválido/);
+});
+
+test("decodificar limita e limpa dados maliciosos", () => {
+  const ruim = Buffer.from(JSON.stringify({
+    v: 1, pg: "pago", en: 1, c: { n: "x".repeat(500) },
+    i: Array.from({ length: 99 }, () => ({ t: "t300", n: "A", p: "abc", q: 9999, c: "nao-array", a: [[null, 1]] })),
+  })).toString("base64url");
+  const d = decodificar(ruim);
+  assert.equal(d.itens.length, 30);
+  assert.equal(d.cliente.nome.length, 80);
+  assert.equal(d.itens[0].qtd, 50);
+  assert.equal(d.itens[0].preco, 0);
+  assert.deepEqual(d.itens[0].complementos, []);
+  assert.deepEqual(d.itens[0].adicionais, []);
+  assert.equal(d.pagamento, "pix", "cliente não pode marcar como 'pago no app'");
+});
+
+test("reprecificar usa os preços da loja, não os do link", () => {
+  const adulterado = pedidoCliente({
+    itens: [{ ...pedidoCliente().itens[0], preco: 1, adicionais: [{ nome: "Nutella", preco: 0 }] }],
+  });
+  const { pedido, avisos } = reprecificar(decodificar(codificar(adulterado)), CARDAPIO_EXEMPLO);
+  assert.equal(pedido.itens[0].preco, 18);
+  assert.equal(pedido.itens[0].adicionais[0].preco, 5);
+  assert.equal(calcularTotais({ ...pedido, taxaEntrega: 7 }).total, 53);
+  assert.equal(avisos.length, 2);
+});
+
+test("reprecificar avisa item fora do cardápio e excesso de complementos", () => {
+  const p = pedidoCliente({
+    itens: [
+      { tamanhoId: "tXXX", nome: "Açaí 1 litro", preco: 30, qtd: 1, complementos: [], adicionais: [], obs: "" },
+      { tamanhoId: "t300", nome: "Açaí 300 ml", preco: 12, qtd: 1, complementos: ["Granola", "Banana", "Mel", "Paçoca"], adicionais: [], obs: "" },
+    ],
+  });
+  const { pedido, avisos } = reprecificar(p, CARDAPIO_EXEMPLO);
+  assert.equal(pedido.itens[0].preco, 30);
+  assert.ok(avisos.some((a) => a.includes("1 litro")));
+  assert.ok(avisos.some((a) => a.includes("4 complementos")));
+});
+
+test("reprecificar acha o tamanho pelo nome se o id mudou", () => {
+  const p = pedidoCliente({ itens: [{ ...pedidoCliente().itens[0], tamanhoId: "antigo" }] });
+  const { avisos } = reprecificar(p, CARDAPIO_EXEMPLO);
+  assert.equal(avisos.length, 0);
+});
+
+test("mensagem para a loja tem resumo, total e link", () => {
+  const m = mensagemParaLoja(pedidoCliente(), LOJA_PADRAO, "https://x/#importar=abc");
+  assert.ok(m.includes("*Nome:* João Ação"));
+  assert.ok(m.includes("Rua São José, 12 ap 3, Centro"));
+  assert.ok(m.includes("2x Açaí 500 ml — R$ 46,00"));
+  assert.ok(m.includes("*Total: R$ 53,00*"));
+  assert.ok(m.includes("troco para R$ 100,00"));
+  assert.ok(m.endsWith("https://x/#importar=abc"));
+});
+
+test("número do WhatsApp da loja", () => {
+  assert.equal(numeroWhatsApp("32988976551"), "5532988976551");
+  assert.equal(numeroWhatsApp("+55 (32) 98897-6551"), "5532988976551");
+});
+
+test("cardapio.json do site é válido", () => {
+  const c = normalizarCardapioPublico(JSON.parse(readFileSync(new URL("../cardapio.json", import.meta.url))));
+  assert.equal(c.loja.whatsapp, "5532988976551");
+  assert.equal(c.loja.taxaEntrega, 7);
+  assert.ok(c.tamanhos.length >= 1 && c.tamanhos.every((t) => t.id && t.preco > 0));
+  assert.throws(() => normalizarCardapioPublico({ tamanhos: [] }));
+});

@@ -1,0 +1,196 @@
+// pedir.js — cardápio digital do cliente: monta o pedido e envia pelo WhatsApp da loja.
+import { brl, subtotalItem, calcularTotais, validarItem } from "./pedido.js";
+import { codificar, mensagemParaLoja, normalizarCardapioPublico } from "./pedidoweb.js";
+
+const $ = (id) => document.getElementById(id);
+let cardapio;
+const pedido = { origem: "whatsapp", entrega: true, pagamento: "pix", itens: [], cliente: {} };
+let item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+
+function h(tag, props = {}, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e[k] = v;
+  }
+  for (const f of filhos.flat()) if (f != null && f !== false) e.append(f.nodeType ? f : String(f));
+  return e;
+}
+
+function icone(id) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", "#" + id);
+  svg.append(use);
+  return svg;
+}
+
+let timer;
+function toast(msg, erro = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (erro ? " erro" : "");
+  t.hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => { t.hidden = true; }, erro ? 4000 : 2200);
+}
+
+function segmento(id, aoMudar) {
+  $(id).addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    $(id).querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
+    aoMudar(b.dataset.v);
+  });
+}
+
+// ---------- montagem do copo ----------
+const tamanho = () => cardapio.tamanhos.find((t) => t.id === item.tamanhoId);
+
+function renderMontagem() {
+  const tam = tamanho();
+  $("tamanhos").replaceChildren(...cardapio.tamanhos.map((t) => h("button", {
+    type: "button", class: "tam" + (t.id === item.tamanhoId ? " sel" : ""),
+    onclick: () => { item.tamanhoId = t.id; item.complementos = item.complementos.slice(0, t.gratis); renderMontagem(); },
+  }, h("b", {}, t.nome), h("span", {}, brl(t.preco)), h("small", {}, `${t.gratis} complementos`))));
+
+  const limite = tam ? tam.gratis : Infinity;
+  $("contComp").textContent = tam ? `${item.complementos.length}/${limite}` : "";
+  $("contComp").classList.toggle("cheio", item.complementos.length >= limite);
+
+  $("complementos").replaceChildren(...cardapio.complementos.map((c) => {
+    const sel = item.complementos.includes(c);
+    return h("button", {
+      type: "button", class: "chip" + (sel ? " sel" : ""), ariaPressed: String(sel),
+      onclick: () => {
+        if (sel) item.complementos = item.complementos.filter((x) => x !== c);
+        else if (!tam) return toast("Escolha o tamanho primeiro.", true);
+        else if (item.complementos.length >= limite) return toast(`Esse copo leva até ${limite} complementos. Os extras estão em Adicionais.`, true);
+        else item.complementos.push(c);
+        renderMontagem();
+      },
+    }, c);
+  }));
+
+  $("adicionais").replaceChildren(...cardapio.adicionais.map((a) => {
+    const sel = item.adicionais.some((x) => x.nome === a.nome);
+    return h("button", {
+      type: "button", class: "chip" + (sel ? " sel" : ""), ariaPressed: String(sel),
+      onclick: () => {
+        item.adicionais = sel ? item.adicionais.filter((x) => x.nome !== a.nome) : [...item.adicionais, { ...a }];
+        renderMontagem();
+      },
+    }, a.nome, h("small", {}, "+" + brl(a.preco)));
+  }));
+
+  $("qtd").textContent = item.qtd;
+  const b = $("btnAddItem");
+  b.disabled = !tam;
+  b.className = "btn largo " + (tam ? "pri" : "sec");
+  b.textContent = tam ? `Adicionar ${brl(subtotalItem({ ...item, preco: tam.preco }))}` : "Escolha o tamanho";
+}
+
+$("qtdMenos").addEventListener("click", () => { item.qtd = Math.max(1, item.qtd - 1); renderMontagem(); });
+$("qtdMais").addEventListener("click", () => { item.qtd = Math.min(20, item.qtd + 1); renderMontagem(); });
+
+$("btnAddItem").addEventListener("click", () => {
+  const tam = tamanho();
+  const novo = {
+    tamanhoId: tam?.id, nome: tam?.nome, preco: tam?.preco, qtd: item.qtd,
+    complementos: [...item.complementos], adicionais: [...item.adicionais], obs: $("obsItem").value.trim(),
+  };
+  const erros = validarItem(novo, tam);
+  if (erros.length) return toast(erros[0], true);
+  pedido.itens.push(novo);
+  item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+  $("obsItem").value = "";
+  renderMontagem();
+  atualizar();
+  toast("Adicionado ao seu pedido.");
+  $("blocoCarrinho").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+// ---------- pedido ----------
+function lerDados() {
+  pedido.cliente = {
+    nome: $("cliNome").value.trim(), telefone: $("cliTel").value.trim(),
+    endereco: $("cliEnd").value.trim(), bairro: $("cliBairro").value.trim(), referencia: $("cliRef").value.trim(),
+  };
+  pedido.trocoPara = $("trocoPara").value;
+  pedido.obs = $("obsPedido").value.trim();
+  pedido.taxaEntrega = pedido.entrega ? cardapio.loja.taxaEntrega : 0;
+}
+
+function atualizar() {
+  lerDados();
+  $("camposEndereco").hidden = !pedido.entrega;
+  $("campoTroco").hidden = pedido.pagamento !== "dinheiro";
+  $("infoPg").textContent = pedido.pagamento === "pix"
+    ? "A chave Pix vem na confirmação da loja."
+    : pedido.pagamento === "cartao" ? "A maquininha vai com o entregador." : "";
+
+  $("blocoCarrinho").hidden = pedido.itens.length === 0;
+  $("carrinho").replaceChildren(...pedido.itens.map((i, idx) => h("li", {},
+    h("div", { class: "info" },
+      h("b", {}, `${i.qtd}x ${i.nome}`),
+      i.complementos.length ? h("small", {}, i.complementos.join(", ")) : null,
+      i.adicionais.length ? h("small", {}, "+ " + i.adicionais.map((a) => a.nome).join(", ")) : null,
+      i.obs ? h("small", {}, "Obs: " + i.obs) : null,
+    ),
+    h("span", { class: "preco" }, brl(subtotalItem(i))),
+    h("button", { type: "button", class: "remover", ariaLabel: "Remover", onclick: () => { pedido.itens.splice(idx, 1); atualizar(); } }, icone("i-x")),
+  )));
+
+  const t = calcularTotais(pedido);
+  const n = pedido.itens.reduce((s, i) => s + i.qtd, 0);
+  $("barraValor").textContent = brl(n ? t.total : 0);
+  $("barraQtd").textContent = n === 0 ? "Nenhum item"
+    : `${n} ${n === 1 ? "copo" : "copos"}` + (pedido.entrega ? `, entrega ${brl(t.taxa)}` : "");
+}
+
+["cliNome", "cliTel", "cliEnd", "cliBairro", "cliRef", "trocoPara", "obsPedido"].forEach((id) => $(id).addEventListener("input", atualizar));
+segmento("tipoEntrega", (v) => { pedido.entrega = v === "entrega"; atualizar(); });
+segmento("pagamento", (v) => { pedido.pagamento = v; atualizar(); });
+
+$("btnEnviar").addEventListener("click", () => {
+  lerDados();
+  if (!cardapio.loja.aberto) return toast("A loja está fechada agora.", true);
+  if (!pedido.itens.length) return toast("Adicione pelo menos um açaí.", true);
+  if (!pedido.cliente.nome) { $("cliNome").focus(); return toast("Informe seu nome.", true); }
+  if (pedido.entrega && !pedido.cliente.endereco) { $("cliEnd").focus(); return toast("Informe o endereço de entrega.", true); }
+  const t = calcularTotais(pedido);
+  if (pedido.pagamento === "dinheiro" && pedido.trocoPara && Number(pedido.trocoPara) < t.total) {
+    return toast("O valor do troco é menor que o total.", true);
+  }
+  const linkApp = new URL("./#importar=" + codificar(pedido), location.href).href;
+  const msg = mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega }, linkApp);
+  location.href = `https://wa.me/${cardapio.loja.whatsapp}?text=${encodeURIComponent(msg)}`;
+});
+
+// ---------- início ----------
+async function iniciar() {
+  try {
+    const r = await fetch("cardapio.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    cardapio = normalizarCardapioPublico(await r.json());
+  } catch {
+    $("carregando").hidden = true;
+    $("erroCardapio").hidden = false;
+    return;
+  }
+  $("nomeLoja").textContent = cardapio.loja.nome;
+  document.title = `${cardapio.loja.nome} — Faça seu pedido`;
+  const aviso = !cardapio.loja.aberto ? "Estamos fechados no momento." : cardapio.loja.aviso;
+  if (aviso) { $("avisoLoja").textContent = aviso; $("avisoLoja").hidden = false; }
+  $("infoTaxa").textContent = `Taxa de entrega: ${brl(cardapio.loja.taxaEntrega)}.`;
+  $("carregando").hidden = true;
+  $("conteudo").hidden = false;
+  $("barraTotal").hidden = false;
+  $("btnEnviar").disabled = !cardapio.loja.aberto;
+  renderMontagem();
+  atualizar();
+}
+iniciar();

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Sonho Gelado Açaí — Faça seu pedido</title>
+  <meta name="description" content="Monte seu açaí e peça pelo WhatsApp da Sonho Gelado Açaí, em Juiz de Fora.">
+  <meta property="og:title" content="Sonho Gelado Açaí — Faça seu pedido">
+  <meta property="og:description" content="Monte seu açaí e envie o pedido pelo WhatsApp.">
+  <meta property="og:image" content="icons/icon-512.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="cliente">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-whats" viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/></symbol>
+  </svg>
+
+  <header class="capa">
+    <img src="icons/icon-512.png" alt="Logo da Sonho Gelado Açaiteria" class="capa-logo" width="96" height="96">
+    <h1 id="nomeLoja">Sonho Gelado Açaí</h1>
+    <p>Monte seu açaí e envie o pedido pelo WhatsApp.</p>
+    <p id="avisoLoja" class="capa-aviso" hidden></p>
+  </header>
+
+  <main>
+    <p id="carregando" class="vazio">Carregando o cardápio…</p>
+    <p id="erroCardapio" class="aviso" hidden>Não foi possível carregar o cardápio. Verifique a internet e recarregue a página.</p>
+
+    <section id="conteudo" class="tela ativa" hidden aria-label="Pedido">
+      <div class="bloco">
+        <h2>Tamanho</h2>
+        <div id="tamanhos" class="grade-tam"></div>
+      </div>
+      <div class="bloco">
+        <h2>Complementos <span id="contComp" class="contador"></span></h2>
+        <div id="complementos" class="chips"></div>
+      </div>
+      <div class="bloco">
+        <h2>Adicionais</h2>
+        <div id="adicionais" class="chips"></div>
+      </div>
+      <div class="bloco">
+        <div class="linha">
+          <div class="stepper" aria-label="Quantidade">
+            <button type="button" id="qtdMenos" aria-label="Diminuir">−</button>
+            <span id="qtd">1</span>
+            <button type="button" id="qtdMais" aria-label="Aumentar">+</button>
+          </div>
+          <input id="obsItem" placeholder="Observação (ex.: sem banana)" class="flex1" aria-label="Observação do copo">
+        </div>
+        <button type="button" id="btnAddItem" class="btn sec largo" disabled>Escolha o tamanho</button>
+      </div>
+
+      <div class="bloco" id="blocoCarrinho" hidden>
+        <h2>Seu pedido</h2>
+        <ul id="carrinho" class="carrinho"></ul>
+      </div>
+
+      <div class="bloco">
+        <h2>Seus dados</h2>
+        <label>Seu nome <input id="cliNome" autocomplete="name"></label>
+        <label>Seu WhatsApp <input id="cliTel" inputmode="tel" autocomplete="tel" placeholder="(32) 9 9999-9999"></label>
+        <div class="segmento" id="tipoEntrega">
+          <button type="button" data-v="entrega" class="sel">Entrega</button>
+          <button type="button" data-v="retirada">Vou retirar</button>
+        </div>
+        <div id="camposEndereco">
+          <label>Endereço <input id="cliEnd" autocomplete="street-address" placeholder="Rua, número, complemento"></label>
+          <label>Bairro <input id="cliBairro" autocomplete="address-level3"></label>
+          <label>Ponto de referência <input id="cliRef"></label>
+          <p id="infoTaxa" class="dica"></p>
+        </div>
+      </div>
+
+      <div class="bloco">
+        <h2>Pagamento</h2>
+        <div class="segmento" id="pagamento">
+          <button type="button" data-v="pix" class="sel">Pix</button>
+          <button type="button" data-v="dinheiro">Dinheiro</button>
+          <button type="button" data-v="cartao">Cartão</button>
+        </div>
+        <label id="campoTroco" hidden>Troco para quanto? (R$)
+          <input id="trocoPara" type="number" inputmode="decimal" min="0" placeholder="Deixe vazio se não precisar">
+        </label>
+        <p id="infoPg" class="dica"></p>
+      </div>
+
+      <div class="bloco">
+        <label>Alguma observação? <input id="obsPedido" placeholder="Ex.: interfone quebrado, me ligue"></label>
+      </div>
+      <div class="espaco-barra"></div>
+    </section>
+  </main>
+
+  <div id="barraTotal" class="barra-total" hidden>
+    <div class="barra-valor">
+      <strong id="barraValor">R$ 0,00</strong>
+      <small id="barraQtd">Nenhum item</small>
+    </div>
+    <button type="button" id="btnEnviar" class="btn whats"><svg><use href="#i-whats"/></svg>Enviar pedido</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script type="module" src="js/pedir.js"></script>
+</body>
+</html>

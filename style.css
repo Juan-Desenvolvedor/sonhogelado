@@ -264,3 +264,19 @@ dialog h2 { margin: 6px 0 0; font-size: 20px; }
 }
 .toast.erro { background: var(--erro); }
 .grupo .linha { margin-top: 14px; }
+
+/* ---------- página do cliente (pedir.html) ---------- */
+body.cliente { padding-bottom: env(safe-area-inset-bottom); }
+body.cliente .barra-total { bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+body.cliente .espaco-barra { height: 96px; }
+body.cliente .toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
+.capa { text-align: center; padding: 28px 16px 8px; max-width: 560px; margin: 0 auto; }
+.capa-logo { width: 96px; height: 96px; border-radius: 50%; }
+.capa h1 { margin: 12px 0 4px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.capa p { margin: 0; color: var(--cinza); }
+.capa .capa-aviso { margin-top: 12px; padding: 10px 14px; border-radius: var(--r-campo); background: var(--acai-suave); color: var(--acai); font-weight: 600; }
+
+/* aviso de pedido importado no app da loja */
+.importado { margin: 16px 0 0; padding: 14px; border-radius: var(--r-campo); background: var(--acai-suave); color: var(--tinta); }
+.importado b { color: var(--acai); }
+.importado ul { margin: 8px 0 0; padding-left: 18px; color: var(--erro); font-size: 14px; }

@@ -22,6 +22,19 @@ direto do celular Android. Não usa servidor, loja de apps nem dependências: é
 - **Impressora:** descoberta automática do Bluetooth, reconexão automática e testes de impressão.
 - Funciona offline depois da primeira abertura.
 
+## Cardápio digital (pedidos pelo WhatsApp)
+
+**Link para os clientes:** https://juan-desenvolvedor.github.io/termica-58/pedir.html
+
+1. O cliente monta o açaí, informa os dados e toca em **Enviar pedido**.
+2. O WhatsApp abre com a mensagem pronta para o número da loja, com um link "para a loja abrir no app".
+3. A loja toca no link: o pedido aparece preenchido no app. Os **preços são recalculados pelo cardápio da loja**
+   (o link não define o valor) e qualquer diferença aparece como aviso.
+4. **Salvar e imprimir.**
+
+Sem servidor: o pedido viaja dentro do link (JSON em base64url). O cardápio público fica em `cardapio.json`;
+no app, *Ajustes → Cardápio digital → Usar o cardápio do site* copia os mesmos preços para o celular.
+
 ## Como usar
 
 1. Abra o link no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
@@ -37,6 +50,8 @@ Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de 
 js/escpos.js   gerador de comandos ESC/POS (texto em Windows-1252, QR, raster, dithering)
 js/pix.js      BR Code do Pix (EMV + CRC16-CCITT), normalização de chave
 js/pedido.js   regras do pedido, totais, troco, vias de impressão, mensagem WhatsApp, fechamento
+js/pedidoweb.js pedido do cliente: link, mensagem, recálculo de preços
+js/pedir.js    página do cardápio digital (pedir.html)
 js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
 js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão
 js/app.js      interface
@@ -47,9 +62,10 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 40 testes unitários (node --test)
+npm test                                   # 49 testes unitários (node --test)
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
+python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
 ```
 
 O CRC do Pix é validado contra o exemplo oficial do manual do BR Code do Banco Central.
@@ -62,7 +78,6 @@ USB + Bluetooth 3.0/4.0. Todo trabalho começa com `ESC @`, `FS .` (desliga o mo
 ## Próximos passos
 
 - Integração oficial com a API do iFood (backend Flask) para receber os pedidos automaticamente
-- Receber pedidos pelo botão "Compartilhar" do Android
 
 Fonte: Figtree (SIL Open Font License), embutida em `fonts/` para funcionar offline.
 

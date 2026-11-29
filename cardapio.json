@@ -1,0 +1,25 @@
+{
+  "loja": {
+    "nome": "Sonho Gelado Açaí",
+    "whatsapp": "32988976551",
+    "taxaEntrega": 7,
+    "aberto": true,
+    "aviso": ""
+  },
+  "tamanhos": [
+    { "id": "t300", "nome": "Açaí 300 ml", "preco": 12, "gratis": 3 },
+    { "id": "t500", "nome": "Açaí 500 ml", "preco": 18, "gratis": 4 },
+    { "id": "t700", "nome": "Açaí 700 ml", "preco": 24, "gratis": 5 }
+  ],
+  "complementos": [
+    "Granola", "Leite em pó", "Leite condensado", "Banana", "Morango", "Paçoca",
+    "Amendoim", "Confete", "Chocoball", "Sucrilhos", "Mel", "Cobertura de chocolate"
+  ],
+  "adicionais": [
+    { "nome": "Nutella", "preco": 5 },
+    { "nome": "Leite Ninho extra", "preco": 3 },
+    { "nome": "Creme de cupuaçu", "preco": 4 },
+    { "nome": "Kiwi", "preco": 3 },
+    { "nome": "Morango extra", "preco": 3 }
+  ]
+}

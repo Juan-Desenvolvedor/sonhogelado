@@ -7,6 +7,7 @@ import {
   viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
+import { decodificar, reprecificar, normalizarCardapioPublico } from "./pedidoweb.js";
 
 const $ = (id) => document.getElementById(id);
 const store = new Store();
@@ -375,6 +376,7 @@ function limparNovoPedido() {
   itemAtual = itemVazio();
   for (const id of ["codigoIfood", "cliNome", "cliTel", "cliEnd", "cliBairro", "cliRef", "trocoPara", "obsPedido", "obsItem"]) $(id).value = "";
   $("taxa").value = loja().taxaEntrega;
+  $("avisoImport").hidden = true;
   setOrigem("whatsapp"); setEntrega("entrega"); setPagamento("pix");
   renderMontagem();
   atualizarFormulario();
@@ -630,12 +632,80 @@ document.querySelectorAll("[data-teste]").forEach((b) =>
 );
 
 // ======================================================================
+// Pedido vindo do cardápio digital (link #importar=… na mensagem do WhatsApp)
+// ======================================================================
+function importarDoLink() {
+  const m = location.hash.match(/^#importar=([A-Za-z0-9_-]+)$/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search); // não reimporta ao recarregar
+  let cru;
+  try { cru = decodificar(m[1]); } catch (e) { toast(e.message, true); return; }
+  if (novo.itens.length && !confirm("Há um pedido em montagem. Substituir pelo pedido do WhatsApp?")) return;
+
+  const { pedido, avisos } = reprecificar(cru, cardapio());
+  irPara("novo");
+  limparNovoPedido();
+  novo = { origem: "whatsapp", entrega: pedido.entrega, pagamento: pedido.pagamento, itens: pedido.itens };
+  $("cliNome").value = pedido.cliente.nome;
+  $("cliTel").value = pedido.cliente.telefone;
+  $("cliEnd").value = pedido.cliente.endereco;
+  $("cliBairro").value = pedido.cliente.bairro;
+  $("cliRef").value = pedido.cliente.referencia;
+  $("trocoPara").value = pedido.trocoPara;
+  $("obsPedido").value = pedido.obs;
+  setEntrega(pedido.entrega ? "entrega" : "retirada");
+  setPagamento(pedido.pagamento);
+  atualizarFormulario();
+
+  const aviso = $("avisoImport");
+  aviso.replaceChildren(
+    h("b", {}, `Pedido de ${pedido.cliente.nome || "cliente"} carregado do WhatsApp.`),
+    " Confira e toque em Salvar e imprimir.",
+    avisos.length ? h("ul", {}, ...avisos.map((a) => h("li", {}, a))) : null,
+  );
+  aviso.hidden = false;
+  window.scrollTo({ top: 0 });
+}
+window.addEventListener("hashchange", importarDoLink);
+
+const linkCardapio = () => new URL("pedir.html", location.href).href;
+
+$("btnCopiarLink").addEventListener("click", () => copiar(linkCardapio()).then(() => {}));
+$("btnCompartilharLink").addEventListener("click", async () => {
+  const dados = { title: loja().nome, text: `Faça seu pedido na ${loja().nome}:`, url: linkCardapio() };
+  if (navigator.share) { try { await navigator.share(dados); } catch { /* cancelou */ } }
+  else copiar(linkCardapio());
+});
+$("btnSyncCardapio").addEventListener("click", async () => {
+  try {
+    const r = await fetch("cardapio.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error("não encontrei o cardápio do site");
+    const c = normalizarCardapioPublico(await r.json());
+    if (!confirm(`Substituir o cardápio do app pelo do site (${c.tamanhos.length} tamanhos, ${c.adicionais.length} adicionais)?`)) return;
+    store.estado.cardapio = { tamanhos: c.tamanhos, complementos: c.complementos, adicionais: c.adicionais };
+    loja().taxaEntrega = c.loja.taxaEntrega;
+    store.salvar();
+    itemAtual = itemVazio();
+    renderMontagem();
+    preencherAjustes();
+    $("taxa").value = loja().taxaEntrega;
+    atualizarFormulario();
+    toast("Cardápio atualizado.");
+  } catch (e) {
+    toast("Não consegui atualizar: " + e.message, true);
+  }
+});
+
+// ======================================================================
 // Início
 // ======================================================================
 $("nomeLoja").textContent = loja().nome;
 $("dataFiltro").value = hojeISO();
+$("linkCardapio").value = linkCardapio();
+$("btnAbrirCardapio").href = linkCardapio();
 limparNovoPedido();
 prepararLogo();
+importarDoLink();
 
 if (!Impressora.suportado()) {
   $("aviso").hidden = false;

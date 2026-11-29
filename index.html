@@ -36,6 +36,7 @@
   <main>
     <!-- ===================== NOVO PEDIDO ===================== -->
     <section id="tela-novo" class="tela ativa" aria-label="Novo pedido">
+      <div id="avisoImport" class="importado" hidden></div>
       <div class="bloco">
         <div class="segmento" id="origem" role="radiogroup" aria-label="Origem do pedido">
           <button type="button" data-v="whatsapp" class="sel">WhatsApp</button>
@@ -184,6 +185,20 @@
           </div>
         </div>
         <button type="button" id="btnSalvarLoja" class="btn pri largo">Salvar loja</button>
+      </details>
+
+      <details class="grupo">
+        <summary>Cardápio digital</summary>
+        <p class="dica">Mande este link para os clientes ou coloque na bio do WhatsApp. O pedido chega no WhatsApp da loja com um link que abre aqui no app.</p>
+        <input id="linkCardapio" readonly aria-label="Link do cardápio digital">
+        <div class="grade2">
+          <button type="button" id="btnCopiarLink" class="btn sec">Copiar link</button>
+          <button type="button" id="btnCompartilharLink" class="btn sec">Compartilhar</button>
+        </div>
+        <a id="btnAbrirCardapio" class="btn sec largo" target="_blank" rel="noopener">Ver como o cliente vê</a>
+        <h3>Preços iguais ao site</h3>
+        <p class="dica">Quando o cardápio do site mudar, toque abaixo para o app cobrar os mesmos preços.</p>
+        <button type="button" id="btnSyncCardapio" class="btn sec largo">Usar o cardápio do site</button>
       </details>
 
       <details class="grupo">

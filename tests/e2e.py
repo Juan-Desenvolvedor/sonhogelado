@@ -135,7 +135,7 @@ def main():
 
         # --- ajustes: cardápio e persistência ---
         page.click(".abas >> text=Ajustes")
-        page.click("summary:has-text('Cardápio')")
+        page.click("summary:has-text('Cardápio') >> nth=1")
         page.locator("#edTamanhos .ed-linha:not(.ed-cab) input").nth(1).fill("13")
         page.click("#btnSalvarCardapio")
         page.screenshot(path=f"{SAIDA}/05-ajustes.png", full_page=True)
