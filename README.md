@@ -39,6 +39,9 @@ direto do celular Android. Não usa servidor, loja de apps nem dependências: é
 adicionais → **Salvar e publicar no site**. O app grava o `cardapio.json` no GitHub pela API, com um token
 *fine-grained* (só `Contents: read and write` neste repositório) guardado apenas no celular da loja e fora do backup.
 
+**Cliente que toca no link da loja** vê só "Seu pedido já foi enviado" e um botão para o cardápio: o app abre apenas
+no aparelho da loja (reconhecido automaticamente) ou com o PIN da loja. Os dados nunca saem do celular da loja.
+
 Sem servidor. O leitor aguenta o que o WhatsApp faz com o texto (formatação removida, recuo perdido,
 mensagem encaminhada). O cardápio público fica em `cardapio.json`; no app,
 *Ajustes → Cardápio digital → Usar o cardápio do site* copia os mesmos preços para o celular.
@@ -75,7 +78,7 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 62 testes unitários (node --test)
+npm test                                   # 72 testes unitários (node --test)
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app

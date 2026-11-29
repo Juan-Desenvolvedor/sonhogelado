@@ -3,6 +3,7 @@
 Uso: python3 -m http.server 8765 & python3 tests/e2e_cardapio.py
 """
 import base64
+import hashlib
 import json
 import re
 import sys
@@ -18,6 +19,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        ctx.add_init_script("try { localStorage.setItem('sonhogelado.dispositivo', 'loja') } catch (e) {}")
         page = ctx.new_page()
         page.on("pageerror", lambda e: erros.append(str(e)))
         enviados = []
@@ -73,6 +75,37 @@ def main():
         assert "*Nome:* João Ação" in msg and "*Total: R$ 53,00*" in msg, msg
         link = re.search(r"Pedido para a loja: (http\S+)$", msg).group(1)
         assert "/loja/#p=" in link and not re.search(r"[_*~`]", link), link
+
+        # cliente (outro aparelho) toca no link: vê o portão, não o app
+        cliente = b.new_context(service_workers="block")
+        pin_hash = hashlib.sha256(b"sonhogelado:pin:2580").hexdigest()
+        cliente.route("**/cardapio.json", lambda r: r.fulfill(status=200, content_type="application/json",
+            body=json.dumps({"loja": {"nome": "Sonho Gelado Açaí", "whatsapp": "32988976551", "taxaEntrega": 7, "pinHash": pin_hash},
+                             "tamanhos": [{"id": "t300", "nome": "Açaí 300 ml", "preco": 12, "gratis": 3}], "complementos": [], "adicionais": []})))
+        cp = cliente.new_page()
+        cp.on("pageerror", lambda e: erros.append(str(e)))
+        cp.goto(link)
+        cp.wait_for_selector("#portao:not([hidden])")
+        assert cp.is_hidden(".abas") and cp.is_hidden("#barraTotal"), "app não pode aparecer para o cliente"
+        assert "#p=" not in cp.url
+        cp.screenshot(path=f"{SAIDA}/c5-portao.png")
+        cp.click("summary:has-text('Sou da loja')")
+        cp.fill("#portaoPin", "1111")
+        cp.click("#portaoEntrar")
+        cp.wait_for_selector("#toast:not([hidden])")
+        assert "incorreto" in cp.inner_text("#toast")
+        cp.fill("#portaoPin", "2580")
+        cp.click("#portaoEntrar")
+        cp.wait_for_selector(".abas", state="visible")
+        assert cp.is_hidden("#portao")
+        cp.goto(BASE + "loja/")
+        cp.click("text=Ver o cardápio") if cp.is_visible("text=Ver o cardápio") else None
+        cliente.close()
+        c2 = b.new_context(service_workers="block").new_page()
+        c2.goto(BASE + "loja/")
+        c2.click("text=Ver o cardápio")
+        c2.wait_for_selector("#conteudo:not([hidden])")
+        assert c2.url.rstrip("/") == BASE.rstrip("/"), c2.url
 
         # loja toca no link da mensagem -> pedido abre preenchido
         loja = ctx.new_page()

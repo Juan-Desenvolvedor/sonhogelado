@@ -10,6 +10,7 @@ URL = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8765/") + "loja/"
 SAIDA = sys.argv[2] if len(sys.argv) > 2 else "/tmp"
 
 FAKE_BT = """
+localStorage.setItem('sonhogelado.dispositivo', 'loja');
 window.__bytes = [];
 window.__jobs = 0;
 window.__falhas = 0;

@@ -284,6 +284,15 @@ body.cliente .toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
 .importado b { color: var(--acai); }
 .importado ul { margin: 8px 0 0; padding-left: 18px; color: var(--erro); font-size: 14px; }
 
+/* ---------- portão do app da loja ---------- */
+body.bloqueado > :not(.portao):not(svg):not(.toast):not(script) { display: none !important; }
+.portao { max-width: 420px; margin: 0 auto; padding: 48px 24px; text-align: center; }
+.portao h1 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 16px 0 8px; }
+.portao p { color: var(--cinza); margin: 0 0 8px; }
+.portao-loja { margin-top: 28px; text-align: left; }
+.portao-loja summary { color: var(--cinza); cursor: pointer; font-weight: 600; text-align: center; }
+.portao-loja input { margin-top: 12px; text-align: center; letter-spacing: .3em; font-size: 20px; }
+
 /* ---------- aba Cardápio ---------- */
 label.interruptor {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0;
