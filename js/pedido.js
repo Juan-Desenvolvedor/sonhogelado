@@ -87,7 +87,11 @@ export function validarPedido(p) {
   return erros;
 }
 
-export const numeroFormatado = (n) => "#" + String(n).padStart(3, "0");
+/** Número para mostrar: "#005" no caixa principal (PC), "C-005" no celular (série "C"). */
+export const numeroFormatado = (n, serie = "") => (serie ? `${serie}-` : "#") + String(n).padStart(3, "0");
+export const numeroDoPedido = (p) => numeroFormatado(p.numero, p.serie);
+/** Identificador do Pix (só letras e números): PED005, PEDC005. */
+const txidPedido = (p) => "PED" + (p.serie || "") + String(p.numero).padStart(3, "0");
 
 function horario(iso) {
   const d = new Date(iso);
@@ -96,7 +100,7 @@ function horario(iso) {
 
 function cabecalhoPedido(p, pr) {
   const origem = ORIGENS[p.origem] || p.origem;
-  pr.align(1).size(2, 2).bold(true).line(numeroFormatado(p.numero)).size(1, 1)
+  pr.align(1).size(2, 2).bold(true).line(numeroDoPedido(p)).size(1, 1)
     .line(origem.toUpperCase() + (p.codigoIfood ? " " + p.codigoIfood : "")).bold(false)
     .line(horario(p.criadoEm)).align(0);
 }
@@ -170,7 +174,7 @@ export function viaEntrega(p, loja, logo) {
   if (p.pagamento === "pix" && loja.pixChave) {
     const codigo = gerarPix({
       chave: loja.pixChave, nome: loja.pixNome || loja.nome, cidade: loja.cidade,
-      valor: t.total, txid: "PED" + String(p.numero).padStart(3, "0"),
+      valor: t.total, txid: txidPedido(p),
     });
     pr.separator().align(1).bold(true).line("PAGUE COM PIX - " + brl(t.total)).bold(false)
       .qr(codigo, 5).line("").line("Chave: " + loja.pixChave).align(0);
@@ -191,7 +195,7 @@ export function viasDoPedido(p, loja, logo) {
 /** Texto para mandar ao cliente pelo WhatsApp. */
 export function mensagemWhatsApp(p, loja) {
   const t = calcularTotais(p);
-  const l = [`*${loja.nome}* 🍧`, `Pedido ${numeroFormatado(p.numero)} confirmado!`, ""];
+  const l = [`*${loja.nome}* 🍧`, `Pedido ${numeroDoPedido(p)} confirmado!`, ""];
   for (const i of p.itens) {
     l.push(`• ${i.qtd}x ${i.nome} — ${brl(subtotalItem(i))}`);
     if (i.complementos.length) l.push(`   ${i.complementos.join(", ")}`);
@@ -205,7 +209,7 @@ export function mensagemWhatsApp(p, loja) {
   if (p.pagamento === "pix" && loja.pixChave) {
     l.push("", "Pix copia e cola:", gerarPix({
       chave: loja.pixChave, nome: loja.pixNome || loja.nome, cidade: loja.cidade,
-      valor: t.total, txid: "PED" + String(p.numero).padStart(3, "0"),
+      valor: t.total, txid: txidPedido(p),
     }));
   }
   if (p.entrega && p.cliente.endereco) l.push("", `📍 ${p.cliente.endereco}${p.cliente.bairro ? " - " + p.cliente.bairro : ""}`);

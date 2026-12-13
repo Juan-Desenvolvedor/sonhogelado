@@ -144,6 +144,7 @@
           <div><span id="kpiQtd" class="kpi-valor">0</span><small>pedidos</small></div>
         </div>
         <ul id="kpiDetalhe" class="kpi-detalhe"></ul>
+        <p id="syncInfo" class="dica"></p>
       </div>
       <ul id="listaPedidos" class="lista-pedidos"></ul>
       <p id="semPedidos" class="vazio">Nenhum pedido neste dia. Os pedidos salvos aparecem aqui.</p>
@@ -267,6 +268,26 @@
           <button type="button" id="btnPubSalvar" class="btn pri">Salvar e testar</button>
           <button type="button" id="btnPubApagar" class="btn sec">Remover código</button>
         </div>
+      </details>
+
+      <details class="grupo">
+        <summary>Sincronização (PC e celular)</summary>
+        <p class="dica">Com a sincronização ligada, o PC e o celular veem os mesmos pedidos e o mesmo fechamento. Sem internet, os pedidos esperam no aparelho e vão sozinhos quando a conexão voltar.</p>
+        <p id="syncStatus" class="dica"></p>
+        <label>Endereço do servidor <input id="syncUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://…"></label>
+        <label>Código de acesso <input id="syncToken" type="password" autocomplete="off"></label>
+        <p class="dica">Este aparelho numera os pedidos como:</p>
+        <div class="segmento" id="syncPapel">
+          <button type="button" data-v="auto" class="sel">Automático</button>
+          <button type="button" data-v="principal">#001</button>
+          <button type="button" data-v="celular">C-001</button>
+        </div>
+        <p class="dica">#001 é o caixa (PC) e C-001 é o celular. No automático, o PC com a impressora USB fica com #001.</p>
+        <div class="grade2">
+          <button type="button" id="btnSyncSalvar" class="btn pri">Salvar e testar</button>
+          <button type="button" id="btnSyncDesligar" class="btn sec">Desligar</button>
+        </div>
+        <button type="button" id="btnSyncAgora" class="btn sec largo">Sincronizar agora</button>
       </details>
 
       <details class="grupo">

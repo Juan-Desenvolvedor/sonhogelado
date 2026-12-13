@@ -5,7 +5,7 @@ import { ImpressoraUSB, detectarPonte } from "./usb.js";
 import { testeAcentos, testeRegua } from "./modelos.js";
 import {
   ORIGENS, PAGAMENTOS, brl, subtotalItem, calcularTotais, validarItem, validarPedido,
-  viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
+  viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroDoPedido,
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
 import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
@@ -15,6 +15,7 @@ import { testarAcesso, lerConfig, salvarConfig, apagarConfig, REPO_PADRAO } from
 import { $, h, icone, num, toast, log, segmento, copiar } from "./ui.js";
 import { rasterizarLogo, lerLogoArquivo } from "./logo.js";
 import { iniciarTelaCardapio } from "./tela-cardapio.js";
+import { Sincronizador, lerSync, salvarSync, testarServidor, normalizarUrl, serieDoAparelho } from "./sync.js";
 
 const store = new Store();
 // Transporte da impressora: Bluetooth (celular) ou USB pela ponte local (PC da loja).
@@ -333,9 +334,10 @@ $("btnFinalizar").addEventListener("click", async () => {
   const erros = validarPedido(p);
   if (erros.length) return toast(erros[0], true);
 
-  const salvo = store.adicionarPedido(JSON.parse(JSON.stringify(p)));
+  const salvo = store.adicionarPedido(JSON.parse(JSON.stringify(p)), new Date(), serieDoAparelho(lerSync(), imp === impUSB));
   backupNoPC();
   atualizarAvisoBackup();
+  sincronizar();
   ultimoPedido = salvo;
   abrirDialogo(salvo);
   const ok = await imprimir(viasDoPedido(salvo, loja(), logoRaster));
@@ -350,7 +352,7 @@ function textoDialogo(p) {
 }
 
 function abrirDialogo(p) {
-  $("dlgNumero").textContent = numeroFormatado(p.numero);
+  $("dlgNumero").textContent = numeroDoPedido(p);
   $("dlgTitulo").textContent = "Pedido salvo";
   $("dlgAviso").hidden = true;
   $("dlgTexto").textContent = textoDialogo(p);
@@ -384,6 +386,7 @@ function renderPedidos() {
     ...(r.cancelados ? [h("li", {}, `${r.cancelados} ${r.cancelados === 1 ? "cancelado" : "cancelados"}`)] : []),
   );
   $("semPedidos").hidden = lista.length > 0;
+  $("syncInfo").textContent = sync.configurado ? sync.situacao() : "";
 
   $("listaPedidos").replaceChildren(...lista.map((p) => {
     const t = calcularTotais(p);
@@ -392,7 +395,7 @@ function renderPedidos() {
     const quem = p.origem === "ifood" ? `iFood ${p.codigoIfood || ""}` : (p.cliente?.nome || "Sem nome");
     return h("li", { class: "ped" + (p.cancelado ? " cancelado" : "") },
       h("div", { class: "ped-topo" },
-        h("span", { class: "ped-num" }, numeroFormatado(p.numero)),
+        h("span", { class: "ped-num" }, numeroDoPedido(p)),
         h("span", { class: "ped-total" }, brl(t.total)),
       ),
       h("div", { class: "ped-meta" },
@@ -409,9 +412,10 @@ function renderPedidos() {
         h("button", {
           type: "button", class: "btn peq perigo",
           onclick: () => {
-            if (!p.cancelado && !confirm(`Cancelar o pedido ${numeroFormatado(p.numero)}? Ele sai do total do dia.`)) return;
+            if (!p.cancelado && !confirm(`Cancelar o pedido ${numeroDoPedido(p)}? Ele sai do total do dia.`)) return;
             store.atualizarPedido(p.id, { cancelado: !p.cancelado });
             renderPedidos();
+            sincronizar();
           },
         }, p.cancelado ? "Reativar" : "Cancelar"),
       ),
@@ -443,6 +447,7 @@ function preencherAjustes() {
   $("pubToken").value = cfg.token ? "••••••••••••" : "";
   $("pubRepo").value = cfg.repo || REPO_PADRAO;
   $("pubStatus").textContent = cfg.token ? "Código de acesso salvo neste celular." : "Nenhum código de acesso salvo.";
+  preencherSync();
 }
 
 $("btnSalvarLoja").addEventListener("click", async () => {
@@ -510,6 +515,85 @@ $("btnPubApagar").addEventListener("click", () => {
   apagarConfig();
   preencherAjustes();
   toast("Código de acesso removido deste celular.");
+});
+
+// ---------- sincronização entre PC e celular ----------
+const sync = new Sincronizador({ store });
+const telaAtiva = () => document.querySelector(".tela.ativa")?.id;
+
+function mostrarSync() {
+  const t = sync.situacao();
+  $("syncStatus").textContent = t;
+  if (telaAtiva() === "tela-pedidos") $("syncInfo").textContent = sync.configurado ? t : "";
+}
+
+/** Uma rodada em segundo plano; erros só aparecem no status (sem internet é normal). */
+function sincronizar() {
+  if (!sync.configurado) return;
+  sync.sincronizar().catch(() => {}).finally(mostrarSync);
+}
+
+sync.addEventListener("sincronizado", (e) => {
+  if (!e.detail.recebidos) return;
+  log(`Sincronização: ${e.detail.recebidos} ${e.detail.recebidos === 1 ? "pedido recebido" : "pedidos recebidos"}.`);
+  if (telaAtiva() === "tela-pedidos") renderPedidos();
+  backupNoPC(); // no PC, o backup diário já inclui os pedidos do celular
+});
+sync.addEventListener("erro", (e) => log("Sincronização: " + e.detail, true));
+
+const setPapel = segmento("syncPapel", () => {});
+function papelEscolhido() {
+  return $("syncPapel").querySelector("button.sel")?.dataset.v || "auto";
+}
+
+function preencherSync() {
+  const cfg = lerSync();
+  $("syncUrl").value = cfg.url || "";
+  $("syncToken").value = cfg.token ? "••••••••••••" : "";
+  setPapel(cfg.papel || "auto");
+  mostrarSync();
+}
+
+$("btnSyncSalvar").addEventListener("click", async () => {
+  const atual = lerSync();
+  const digitado = $("syncToken").value.trim();
+  const token = digitado && !digitado.startsWith("•") ? digitado : atual.token;
+  let url;
+  try { url = normalizarUrl($("syncUrl").value); } catch (e) { toast(e.message, true); return; }
+  if (!url || !token) { toast("Preencha o endereço e o código de acesso.", true); return; }
+  $("syncStatus").textContent = "Testando…";
+  try {
+    await testarServidor({ url, token });
+  } catch (e) {
+    $("syncStatus").textContent = e.message;
+    toast(e.message, true);
+    return;
+  }
+  const papel = papelEscolhido();
+  // outro servidor: começa do zero (recebe tudo e manda tudo)
+  const mudouServidor = url !== atual.url;
+  salvarSync({ ...(mudouServidor ? {} : atual), url, token, papel: papel === "auto" ? undefined : papel });
+  if (mudouServidor) store.esquecerEnvios();
+  preencherSync();
+  toast("Sincronização ligada.");
+  sincronizar();
+});
+$("btnSyncDesligar").addEventListener("click", () => {
+  if (!confirm("Desligar a sincronização neste aparelho? Os pedidos daqui continuam salvos.")) return;
+  salvarSync({});
+  preencherSync();
+  toast("Sincronização desligada neste aparelho.");
+});
+$("btnSyncAgora").addEventListener("click", async () => {
+  if (!sync.configurado) { toast("Primeiro salve o endereço e o código de acesso.", true); return; }
+  $("syncStatus").textContent = "Sincronizando…";
+  try {
+    const r = await sync.sincronizar();
+    toast(`Sincronizado: ${r.enviados} enviados, ${r.recebidos} recebidos.`);
+  } catch (e) {
+    toast(e.message, true);
+  }
+  mostrarSync();
 });
 
 // ---------- backup ----------
@@ -719,5 +803,13 @@ async function iniciarImpressora() {
   imp.reconectarSalva().then((ok) => { if (ok) toast("Impressora reconectada."); }).catch(() => {});
 }
 if (ehLoja) iniciarImpressora();
+
+// sincroniza ao abrir, a cada 20 s com o app na tela, ao voltar para o app e quando a internet volta
+if (ehLoja) {
+  sincronizar();
+  setInterval(() => { if (document.visibilityState === "visible") sincronizar(); }, 20000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); });
+  window.addEventListener("online", sincronizar);
+}
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

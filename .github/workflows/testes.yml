@@ -20,6 +20,16 @@ jobs:
       - run: python3 -m unittest discover ponte
       - run: bash -n ponte/instalar.sh
 
+  servidor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r servidor/requirements.txt
+      - run: python3 -m unittest discover servidor
+
   ponta-a-ponta:
     runs-on: ubuntu-latest
     steps:
@@ -29,7 +39,7 @@ jobs:
           python-version: "3.12"
       - name: Instalar Playwright
         run: |
-          pip install playwright
+          pip install playwright -r servidor/requirements.txt
           python3 -m playwright install --with-deps chromium
       - name: Subir o site
         run: |
@@ -39,6 +49,12 @@ jobs:
       # Bluetooth simulado: roda antes da ponte, senão o app escolhe o USB
       - run: python3 tests/e2e.py
       - run: python3 tests/e2e_cardapio.py
+      - name: PC e celular sincronizando pelo servidor
+        run: |
+          (cd servidor && SYNC_TOKEN=codigo-de-teste-1234567890 SYNC_ORIGENS=http://localhost:8765 \
+            SYNC_BANCO=/tmp/e2e/sync.db PORTA=8090 python3 servidor.py &)
+          sleep 2
+          python3 tests/e2e_sync.py
       - name: Subir a ponte (impressora simulada por arquivo)
         run: |
           PONTE_DISPOSITIVO=/tmp/e2e/lp0 PONTE_ORIGENS=http://localhost:8765 PONTE_BACKUP=/tmp/e2e/backup \

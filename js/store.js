@@ -5,6 +5,7 @@ const CHAVE = "sonhogelado.v1";
 const MAX_DIAS_HISTORICO = 60;
 export const DIAS_LEMBRETE_BACKUP = 7;
 const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+const SERIE = /^[A-Z]?$/; // "" = caixa principal (PC), "C" = celular
 
 const clonar = (o) => JSON.parse(JSON.stringify(o));
 
@@ -54,12 +55,16 @@ export function normalizarPedido(p) {
   const itens = p.itens.map(normalizarItem).filter(Boolean);
   if (!itens.length) return null;
   const criado = new Date(p.criadoEm);
+  const criadoEm = Number.isNaN(criado.getTime()) ? `${p.dia}T12:00:00.000Z` : criado.toISOString();
+  const atualizado = new Date(p.atualizadoEm);
   const c = p.cliente && typeof p.cliente === "object" ? p.cliente : {};
   return {
     ...p,
     numero: numeroPedido,
+    serie: typeof p.serie === "string" && SERIE.test(p.serie) ? p.serie : "",
     itens,
-    criadoEm: Number.isNaN(criado.getTime()) ? `${p.dia}T12:00:00.000Z` : criado.toISOString(),
+    criadoEm,
+    atualizadoEm: Number.isNaN(atualizado.getTime()) ? criadoEm : atualizado.toISOString(),
     origem: texto(p.origem) || "balcao",
     pagamento: texto(p.pagamento) || "pix",
     entrega: !!p.entrega,
@@ -121,33 +126,82 @@ export class Store {
     }
   }
 
-  /** Próximo número de pedido; reinicia em #001 todo dia. */
-  proximoNumero(agora = new Date()) {
+  /**
+   * Próximo número de pedido da série; reinicia em 001 todo dia.
+   * Considera também os pedidos que chegaram de outro aparelho, para nunca repetir número.
+   */
+  proximoNumero(agora = new Date(), serie = "") {
     const dia = hojeISO(agora);
     if (this.estado.contador.dia !== dia) this.estado.contador = { dia, ultimo: 0 };
-    return this.estado.contador.ultimo + 1;
+    const doContador = serie === "" ? this.estado.contador.ultimo : 0;
+    const maior = this.estado.pedidos
+      .filter((p) => p.dia === dia && (p.serie || "") === serie)
+      .reduce((m, p) => Math.max(m, p.numero), 0);
+    return Math.max(doContador, maior) + 1;
   }
 
-  adicionarPedido(pedido, agora = new Date()) {
-    const numero = this.proximoNumero(agora);
+  adicionarPedido(pedido, agora = new Date(), serie = "") {
+    const numero = this.proximoNumero(agora, serie);
     const p = {
       ...pedido,
-      id: `${hojeISO(agora)}-${numero}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `${hojeISO(agora)}-${serie}${numero}-${Math.random().toString(36).slice(2, 7)}`,
       numero,
+      serie,
       dia: hojeISO(agora),
       criadoEm: agora.toISOString(),
+      atualizadoEm: agora.toISOString(),
     };
-    this.estado.contador.ultimo = numero;
+    if (serie === "") this.estado.contador.ultimo = numero;
     this.estado.pedidos.push(p);
     this.limparAntigos(agora);
     this.salvar();
     return p;
   }
 
-  atualizarPedido(id, mudancas) {
+  atualizarPedido(id, mudancas, agora = new Date()) {
     const p = this.estado.pedidos.find((x) => x.id === id);
-    if (p) { Object.assign(p, mudancas); this.salvar(); }
+    if (p) { Object.assign(p, mudancas, { atualizadoEm: agora.toISOString() }); this.salvar(); }
     return p;
+  }
+
+  /** Pedidos cuja versão atual ainda não foi para o servidor. */
+  pendentesDeEnvio() {
+    return this.estado.pedidos.filter((p) => p.sincronizadoEm !== p.atualizadoEm);
+  }
+
+  /** Anota que estas versões chegaram ao servidor (se o pedido mudou depois, continua pendente). */
+  marcarEnviados(enviados) {
+    const versao = new Map(enviados.map((p) => [p.id, p.atualizadoEm]));
+    for (const p of this.estado.pedidos) {
+      if (versao.get(p.id) === p.atualizadoEm) p.sincronizadoEm = p.atualizadoEm;
+    }
+    this.salvar();
+  }
+
+  /** Servidor novo: todos os pedidos daqui voltam a ser enviados. */
+  esquecerEnvios() {
+    for (const p of this.estado.pedidos) delete p.sincronizadoEm;
+    this.salvar();
+  }
+
+  /**
+   * Junta pedidos vindos do servidor: novo entra, e o que já existe só é trocado
+   * se a versão de fora for mais recente. Devolve quantos mudaram aqui.
+   */
+  mesclar(remotos, agora = new Date()) {
+    let mudou = 0;
+    for (const r of remotos.map(normalizarPedido).filter(Boolean)) {
+      r.sincronizadoEm = r.atualizadoEm; // veio do servidor: não precisa voltar
+      const i = this.estado.pedidos.findIndex((p) => p.id === r.id);
+      if (i < 0) { this.estado.pedidos.push(r); mudou++; }
+      else if (r.atualizadoEm > (this.estado.pedidos[i].atualizadoEm || "")) { this.estado.pedidos[i] = r; mudou++; }
+    }
+    if (mudou) {
+      this.estado.pedidos.sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
+      this.limparAntigos(agora);
+      this.salvar();
+    }
+    return mudou;
   }
 
   pedidosDoDia(dia = hojeISO()) {

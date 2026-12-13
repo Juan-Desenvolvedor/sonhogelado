@@ -63,6 +63,13 @@ bash instalar.sh
 
 O app detecta a ponte sozinho e passa a imprimir pelo USB; no celular continua usando Bluetooth.
 
+## PC e celular juntos (sincronização)
+
+Com o servidor próprio (`servidor/`, Flask + SQLite) no ar, o PC e o celular veem os mesmos pedidos e o mesmo
+fechamento. O PC numera `#001` e o celular `C-001`, para nunca repetir número. Sem internet, os pedidos esperam
+no aparelho e vão sozinhos quando a conexão volta. Como colocar no ar: [servidor/README.md](servidor/README.md).
+Depois, em cada aparelho: *Ajustes → Sincronização*.
+
 ## Como usar
 
 1. Abra **/loja/** no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
@@ -91,6 +98,8 @@ js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em
 js/app.js      interface (pedido, pedidos do dia, ajustes, impressora)
 js/tela-cardapio.js aba Cardápio (editor e publicação)
 js/ui.js       utilitários de tela; js/logo.js logo em 1 bit para a impressora
+js/sync.js     sincronização com o servidor próprio (offline primeiro)
+servidor/      servidor de sincronização (Flask + SQLite)
 ```
 
 Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados sem navegador.
@@ -98,12 +107,14 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 82 testes unitários (node --test)
+npm test                                   # 95 testes unitários (node --test)
 python3 -m unittest discover ponte          # 10 testes da ponte USB
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
 python3 tests/e2e_usb.py /tmp/lp0           # app imprimindo pela ponte USB real
+python3 -m unittest discover servidor       # 10 testes do servidor de sincronização (precisa de flask)
+python3 tests/e2e_sync.py                   # PC e celular sincronizando (servidor no ar, veja o arquivo)
 ```
 
 O CRC do Pix é validado contra o exemplo oficial do manual do BR Code do Banco Central.
@@ -115,7 +126,8 @@ USB + Bluetooth 3.0/4.0. Todo trabalho começa com `ESC @`, `FS .` (desliga o mo
 
 ## Próximos passos
 
-- Integração oficial com a API do iFood (backend Flask) para receber os pedidos automaticamente
+- Integração oficial com a API do iFood para receber os pedidos automaticamente (pode usar o mesmo `servidor/`;
+  precisa de cadastro no Portal do Desenvolvedor iFood)
 
 Fonte: Figtree (SIL Open Font License), embutida em `fonts/` para funcionar offline.
 

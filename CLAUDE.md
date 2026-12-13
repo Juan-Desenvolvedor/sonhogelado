@@ -4,10 +4,11 @@ PWA em JavaScript puro (ES modules, sem build) para registrar pedidos de açaí 
 e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona da loja, no celular Android.
 
 ## Comandos
-- Testes: `npm test` (node --test, Node 20+) e `python3 -m unittest discover ponte`
+- Testes: `npm test` (node --test, Node 20+), `python3 -m unittest discover ponte` e `python3 -m unittest discover servidor` (flask)
 - E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py` e `python3 tests/e2e_cardapio.py` (Playwright).
   Rode-os com a ponte desligada: se ela responder em 127.0.0.1:9101 o app usa USB e o teste de Bluetooth falha.
-- CI (`.github/workflows/testes.yml`): unitários, ponte e os três E2E.
+- E2E da sincronização: servidor no ar (comando no topo de `tests/e2e_sync.py`) e `python3 tests/e2e_sync.py`.
+- CI (`.github/workflows/testes.yml`): unitários, ponte, servidor e os quatro E2E.
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
@@ -25,6 +26,10 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/modelos.js`: páginas de teste da impressora.
 - `js/app.js`: só a ligação com a interface (pedido, pedidos do dia, ajustes, impressora).
 - `js/ui.js`: utilitários de tela (`$`, `h`, `toast`, `log`, `segmento`, `copiar`). `js/logo.js`: logo em 1 bit.
+- `js/sync.js` + `servidor/servidor.py`: sincronização PC↔celular (Flask + SQLite, offline primeiro).
+  Vale o `atualizadoEm` mais recente; `sincronizadoEm` marca a versão que já foi ao servidor.
+  Série do número: "" no caixa (#001), "C" no celular (C-001); use sempre `numeroDoPedido(p)`.
+  Endereço e código do servidor ficam só no aparelho (`sonhogelado.sincronizacao`), nunca no backup.
 - `js/tela-cardapio.js`: aba Cardápio (editor + publicar). Nova tela grande = novo `tela-*.js` com `iniciar…()`.
 
 ## Regras da impressora
