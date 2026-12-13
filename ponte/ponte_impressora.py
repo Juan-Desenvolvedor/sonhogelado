@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Ponte de impressão USB da Sonho Gelado Açaí.
+
+Serviço local (só 127.0.0.1) que recebe os bytes ESC/POS do app da loja
+(https://juan-desenvolvedor.github.io/sonhogelado/loja/) e escreve direto na
+impressora térmica USB (/dev/usb/lp0). Também guarda um backup dos pedidos.
+
+Só biblioteca padrão do Python 3 — nada para instalar.
+
+Rotas:
+  GET  /status    -> {"ok": true, "impressora": bool, "dispositivo": "...", "versao": "..."}
+  POST /imprimir  -> corpo = bytes ESC/POS (application/octet-stream)
+  POST /backup    -> corpo = JSON do backup do app; salvo em ~/Backups-Loja/
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import sys
+import threading
+import time
+from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+VERSAO = "1.0.0"
+PORTA = int(os.environ.get("PONTE_PORTA", "9101"))
+ORIGENS_PERMITIDAS = {
+    o.strip() for o in os.environ.get(
+        "PONTE_ORIGENS", "https://juan-desenvolvedor.github.io"
+    ).split(",") if o.strip()
+}
+HOSTS_PERMITIDOS = {f"127.0.0.1:{PORTA}", f"localhost:{PORTA}"}
+MAX_IMPRESSAO = 1 * 1024 * 1024   # 1 MB por trabalho
+MAX_BACKUP = 8 * 1024 * 1024      # 8 MB
+DIAS_BACKUP = 60
+PASTA_BACKUP = Path(os.environ.get("PONTE_BACKUP", Path.home() / "Backups-Loja"))
+
+_trava_impressora = threading.Lock()
+
+
+def log(msg: str) -> None:
+    print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
+
+
+def achar_dispositivo() -> str | None:
+    """Usa PONTE_DISPOSITIVO se definido; senão, a primeira /dev/usb/lp*."""
+    fixo = os.environ.get("PONTE_DISPOSITIVO")
+    if fixo:
+        return fixo if os.path.exists(fixo) else None
+    achados = sorted(glob.glob("/dev/usb/lp*"))
+    return achados[0] if achados else None
+
+
+def imprimir(dados: bytes) -> str:
+    disp = achar_dispositivo()
+    if not disp:
+        raise FileNotFoundError("Impressora USB não encontrada. Confira o cabo e se ela está ligada.")
+    with _trava_impressora:  # um trabalho por vez
+        with open(disp, "ab", buffering=0) as f:  # "ab": em arquivo de teste acumula; no /dev/usb/lp0 é igual
+            for i in range(0, len(dados), 4096):
+                f.write(dados[i:i + 4096])
+    return disp
+
+
+def salvar_backup(conteudo: bytes, hoje: date | None = None) -> Path:
+    json.loads(conteudo)  # garante que é JSON válido antes de gravar
+    hoje = hoje or date.today()
+    PASTA_BACKUP.mkdir(parents=True, exist_ok=True)
+    destino = PASTA_BACKUP / f"pedidos-{hoje.isoformat()}.json"
+    tmp = destino.with_suffix(".tmp")
+    tmp.write_bytes(conteudo)
+    os.replace(tmp, destino)  # escrita atômica
+    limite = hoje - timedelta(days=DIAS_BACKUP)
+    for antigo in PASTA_BACKUP.glob("pedidos-*.json"):
+        try:
+            if date.fromisoformat(antigo.stem.removeprefix("pedidos-")) < limite:
+                antigo.unlink()
+        except ValueError:
+            pass
+    return destino
+
+
+class Ponte(BaseHTTPRequestHandler):
+    server_version = f"PonteImpressora/{VERSAO}"
+
+    # ---------- segurança ----------
+    def _origem_ok(self) -> bool:
+        origem = self.headers.get("Origin")
+        return origem is None or origem in ORIGENS_PERMITIDAS
+
+    def _host_ok(self) -> bool:
+        # bloqueia DNS rebinding: só aceita quando acessado como 127.0.0.1/localhost
+        return self.headers.get("Host", "") in HOSTS_PERMITIDOS
+
+    def _cors(self) -> None:
+        origem = self.headers.get("Origin")
+        if origem in ORIGENS_PERMITIDAS:
+            self.send_header("Access-Control-Allow-Origin", origem)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Access-Control-Max-Age", "600")
+
+    def _json(self, status: int, corpo: dict) -> None:
+        dados = json.dumps(corpo, ensure_ascii=False).encode()
+        self.send_response(status)
+        self._cors()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(dados)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def _ler_corpo(self, maximo: int) -> bytes | None:
+        try:
+            tamanho = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            tamanho = -1
+        if tamanho < 0 or tamanho > maximo:
+            self._json(413, {"ok": False, "erro": "Conteúdo grande demais."})
+            return None
+        return self.rfile.read(tamanho)
+
+    def _barrar(self) -> bool:
+        if not self._host_ok():
+            self._json(403, {"ok": False, "erro": "Host não permitido."})
+            return True
+        if not self._origem_ok():
+            self._json(403, {"ok": False, "erro": "Origem não permitida."})
+            return True
+        return False
+
+    # ---------- rotas ----------
+    def do_OPTIONS(self) -> None:  # preflight CORS / Private Network Access
+        if self._barrar():
+            return
+        self.send_response(204)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        if self._barrar():
+            return
+        if self.path.split("?")[0] != "/status":
+            self._json(404, {"ok": False, "erro": "Rota não encontrada."})
+            return
+        disp = achar_dispositivo()
+        self._json(200, {"ok": True, "impressora": bool(disp), "dispositivo": disp, "versao": VERSAO})
+
+    def do_POST(self) -> None:
+        if self._barrar():
+            return
+        rota = self.path.split("?")[0]
+        if rota == "/imprimir":
+            dados = self._ler_corpo(MAX_IMPRESSAO)
+            if dados is None:
+                return
+            if not dados:
+                self._json(400, {"ok": False, "erro": "Nada para imprimir."})
+                return
+            try:
+                disp = imprimir(dados)
+            except FileNotFoundError as e:
+                self._json(503, {"ok": False, "erro": str(e)})
+                return
+            except PermissionError:
+                self._json(503, {"ok": False, "erro": "Sem permissão na impressora. Rode o instalador de novo e reinicie o PC."})
+                return
+            except OSError as e:
+                self._json(503, {"ok": False, "erro": f"A impressora não respondeu ({e.strerror or e})."})
+                return
+            log(f"impresso: {len(dados)} bytes em {disp}")
+            self._json(200, {"ok": True, "bytes": len(dados)})
+        elif rota == "/backup":
+            dados = self._ler_corpo(MAX_BACKUP)
+            if dados is None:
+                return
+            try:
+                destino = salvar_backup(dados)
+            except (ValueError, json.JSONDecodeError):
+                self._json(400, {"ok": False, "erro": "Backup inválido."})
+                return
+            except OSError as e:
+                self._json(500, {"ok": False, "erro": f"Não consegui salvar o backup ({e})."})
+                return
+            self._json(200, {"ok": True, "arquivo": str(destino)})
+        else:
+            self._json(404, {"ok": False, "erro": "Rota não encontrada."})
+
+    def log_message(self, formato: str, *args) -> None:  # silencia o log padrão por requisição
+        pass
+
+
+def criar_servidor(porta: int = PORTA) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer(("127.0.0.1", porta), Ponte)
+
+
+def main() -> int:
+    srv = criar_servidor()
+    log(f"Ponte de impressão {VERSAO} em http://127.0.0.1:{PORTA} — impressora: {achar_dispositivo() or 'não encontrada'}")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

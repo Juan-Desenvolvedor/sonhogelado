@@ -1,6 +1,7 @@
 // app.js — interface do app de pedidos da Sonho Gelado Açaí.
 import { EscPos, ditherFloydSteinberg, LARGURA_PONTOS } from "./escpos.js";
 import { Impressora, mensagemErro } from "./ble.js";
+import { ImpressoraUSB, detectarPonte } from "./usb.js";
 import { testeAcentos, testeRegua } from "./modelos.js";
 import {
   ORIGENS, PAGAMENTOS, brl, subtotalItem, calcularTotais, validarItem, validarPedido,
@@ -16,7 +17,10 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const store = new Store();
-const imp = new Impressora();
+// Transporte da impressora: Bluetooth (celular) ou USB pela ponte local (PC da loja).
+const impBT = new Impressora();
+const impUSB = new ImpressoraUSB();
+let imp = impBT;
 const loja = () => store.estado.loja;
 const cardapio = () => store.estado.cardapio;
 
@@ -85,13 +89,22 @@ function atualizarStatus() {
     : "Nenhuma impressora conectada. Ligue a impressora e toque em Escolher impressora.";
 }
 
-imp.addEventListener("log", (e) => log(e.detail));
-imp.addEventListener("conectada", () => {
+function aoConectar() {
   atualizarStatus();
   const ul = $("uuids");
   ul.replaceChildren(...imp.descobertos.map((d) => h("li", {}, `${d.servico} → ${d.caracteristica} [${d.props}]`)));
-});
-imp.addEventListener("desconectada", () => { atualizarStatus(); log("Impressora desconectou.", true); });
+}
+for (const t of [impBT, impUSB]) {
+  t.addEventListener("log", (e) => log(e.detail));
+  t.addEventListener("conectada", () => { if (t === imp) aoConectar(); });
+  t.addEventListener("desconectada", () => { if (t === imp) { atualizarStatus(); log("Impressora desconectou.", true); } });
+}
+
+/** No PC da loja, salva o backup dos pedidos em ~/Backups-Loja (pela ponte). */
+function backupNoPC() {
+  if (imp !== impUSB) return;
+  impUSB.backup(store.exportar()).catch((e) => log("Backup: " + e.message, true));
+}
 
 /**
  * Garante a conexão. Sem impressora escolhida, abre a lista do Chrome (precisa vir de um toque).
@@ -100,6 +113,7 @@ imp.addEventListener("desconectada", () => { atualizarStatus(); log("Impressora 
 async function garantirConexao() {
   if (imp.conectada) return;
   statusImp("Conectando…", "busy");
+  if (imp === impUSB) return imp.conectar();
   if (!imp.device) return imp.escolher();
   try {
     await imp.conectar();
@@ -114,7 +128,7 @@ async function garantirConexao() {
 /** Mostra o erro de conexão de forma útil; retorna false. */
 function avisarErro(e) {
   atualizarStatus();
-  const msg = e?.name === "JaTratado" ? e.message : mensagemErro(e);
+  const msg = e?.name === "JaTratado" || imp === impUSB ? e.message : mensagemErro(e);
   if (msg) { toast(msg, true); log(`${e?.name || "Erro"}: ${e?.message || e}`, true); }
   return false;
 }
@@ -409,6 +423,7 @@ $("btnFinalizar").addEventListener("click", async () => {
   if (erros.length) return toast(erros[0], true);
 
   const salvo = store.adicionarPedido(JSON.parse(JSON.stringify(p)));
+  backupNoPC();
   ultimoPedido = salvo;
   abrirDialogo(salvo);
   const ok = await imprimir(viasDoPedido(salvo, loja(), logoRaster));
@@ -499,6 +514,7 @@ function renderPedidos() {
 
 $("dataFiltro").addEventListener("change", renderPedidos);
 $("btnFechamento").addEventListener("click", () => {
+  backupNoPC();
   const dia = $("dataFiltro").value || hojeISO();
   const [a, m, d] = dia.split("-").map(Number);
   imprimir(viaFechamento(store.pedidosDoDia(dia), loja(), new Date(a, m - 1, d)));
@@ -896,12 +912,26 @@ limparNovoPedido();
 prepararLogo();
 if (ehLoja) importarDoLink();
 
-if (!Impressora.suportado()) {
-  $("aviso").hidden = false;
-  statusImp("Sem Bluetooth", "off");
-} else if (ehLoja) {
+async function iniciarImpressora() {
+  // PC da loja: se a ponte USB responder, ela vira a impressora padrão.
+  if (await detectarPonte()) {
+    imp = impUSB;
+    $("btnConectar").textContent = "Testar impressora USB";
+    $("btnDesconectar").hidden = true;
+    try { await imp.conectar(); toast("Impressora USB pronta."); }
+    catch (e) { atualizarStatus(); toast(e.message, true); }
+    atualizarStatus();
+    backupNoPC();
+    return;
+  }
+  if (!Impressora.suportado()) {
+    $("aviso").hidden = false;
+    statusImp("Sem impressora", "off");
+    return;
+  }
   atualizarStatus();
   imp.reconectarSalva().then((ok) => { if (ok) toast("Impressora reconectada."); }).catch(() => {});
 }
+if (ehLoja) iniciarImpressora();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

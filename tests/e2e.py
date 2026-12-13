@@ -50,7 +50,8 @@ def main():
         ctx.add_init_script(FAKE_BT)
         page = ctx.new_page()
         page.on("pageerror", lambda e: erros.append(str(e)))
-        page.on("console", lambda m: m.type == "error" and erros.append(m.text))
+        # a busca pela ponte USB (127.0.0.1:9101) falha de propósito quando não há ponte
+        page.on("console", lambda m: m.type == "error" and "ERR_CONNECTION_REFUSED" not in m.text and erros.append(m.text))
         page.goto(URL)
         page.wait_for_timeout(500)
         page.screenshot(path=f"{SAIDA}/01-novo.png", full_page=True)

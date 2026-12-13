@@ -47,6 +47,22 @@ Sem servidor. O leitor aguenta o que o WhatsApp faz com o texto (formatação re
 mensagem encaminhada). O cardápio público fica em `cardapio.json`; no app,
 *Ajustes → Cardápio digital → Usar o cardápio do site* copia os mesmos preços para o celular.
 
+## PC da loja (impressora USB)
+
+No PC da loja (Linux Mint), a impressora fica no **USB** e o app imprime por uma **ponte local**
+(`ponte/ponte_impressora.py`, só biblioteca padrão do Python), que escuta apenas em `127.0.0.1:9101`,
+aceita só o site da loja (CORS + checagem de Host contra DNS rebinding) e grava os bytes em `/dev/usb/lp0`.
+Ela também guarda um backup diário dos pedidos em `~/Backups-Loja` (60 dias).
+
+Instalação (uma vez, no PC da loja, sem sudo — o script pede a senha quando precisa):
+
+```bash
+curl -fsSL https://juan-desenvolvedor.github.io/sonhogelado/ponte/instalar.sh -o instalar.sh
+bash instalar.sh
+```
+
+O app detecta a ponte sozinho e passa a imprimir pelo USB; no celular continua usando Bluetooth.
+
 ## Como usar
 
 1. Abra **/loja/** no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
@@ -79,10 +95,12 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 70 testes unitários (node --test)
+npm test                                   # 75 testes unitários (node --test)
+python3 -m unittest discover ponte          # 10 testes da ponte USB
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
+python3 tests/e2e_usb.py /tmp/lp0           # app imprimindo pela ponte USB real
 ```
 
 O CRC do Pix é validado contra o exemplo oficial do manual do BR Code do Banco Central.
