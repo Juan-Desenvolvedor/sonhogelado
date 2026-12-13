@@ -1,7 +1,7 @@
 name: testes
 on: [push, pull_request]
 jobs:
-  testes:
+  unitarios:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -9,3 +9,45 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+
+  ponte:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest discover ponte
+      - run: bash -n ponte/instalar.sh
+
+  ponta-a-ponta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar Playwright
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Subir o site
+        run: |
+          mkdir -p /tmp/e2e
+          python3 -m http.server 8765 &
+          sleep 1
+      # Bluetooth simulado: roda antes da ponte, senão o app escolhe o USB
+      - run: python3 tests/e2e.py
+      - run: python3 tests/e2e_cardapio.py
+      - name: Subir a ponte (impressora simulada por arquivo)
+        run: |
+          PONTE_DISPOSITIVO=/tmp/e2e/lp0 PONTE_ORIGENS=http://localhost:8765 PONTE_BACKUP=/tmp/e2e/backup \
+            python3 ponte/ponte_impressora.py &
+          sleep 2
+      - run: python3 tests/e2e_usb.py /tmp/e2e/lp0
+      - name: Guardar as capturas de tela se falhar
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-e2e
+          path: /tmp/e2e/*.png

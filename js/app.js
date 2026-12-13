@@ -1,5 +1,5 @@
 // app.js — interface do app de pedidos da Sonho Gelado Açaí.
-import { EscPos, ditherFloydSteinberg, LARGURA_PONTOS } from "./escpos.js";
+import { EscPos } from "./escpos.js";
 import { Impressora, mensagemErro } from "./ble.js";
 import { ImpressoraUSB, detectarPonte } from "./usb.js";
 import { testeAcentos, testeRegua } from "./modelos.js";
@@ -10,12 +10,12 @@ import {
 import { Store, hojeISO } from "./store.js";
 import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
 import { decodificar, reprecificar, normalizarCardapioPublico, lerMensagem, lerCodigoLink, acharCodigoLink } from "./pedidoweb.js";
-import {
-  montarCardapioPublico, validarCardapioPublico, publicarCardapio, testarAcesso,
-  lerConfig, salvarConfig, apagarConfig, REPO_PADRAO,
-} from "./publicar.js";
+import { testarAcesso, lerConfig, salvarConfig, apagarConfig, REPO_PADRAO } from "./publicar.js";
 
-const $ = (id) => document.getElementById(id);
+import { $, h, icone, num, toast, log, segmento, copiar } from "./ui.js";
+import { rasterizarLogo, lerLogoArquivo } from "./logo.js";
+import { iniciarTelaCardapio } from "./tela-cardapio.js";
+
 const store = new Store();
 // Transporte da impressora: Bluetooth (celular) ou USB pela ponte local (PC da loja).
 const impBT = new Impressora();
@@ -23,55 +23,6 @@ const impUSB = new ImpressoraUSB();
 let imp = impBT;
 const loja = () => store.estado.loja;
 const cardapio = () => store.estado.cardapio;
-
-/** Cria elemento com segurança (texto sempre via textContent/append, nunca innerHTML). */
-function h(tag, props = {}, ...filhos) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k === "class") e.className = v;
-    else if (k === "dataset") Object.assign(e.dataset, v);
-    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else e[k] = v;
-  }
-  for (const f of filhos.flat()) if (f != null && f !== false) e.append(f.nodeType ? f : String(f));
-  return e;
-}
-
-/** Ícone SVG do sprite do index.html. */
-function icone(id) {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS(ns, "use");
-  use.setAttribute("href", "#" + id);
-  svg.append(use);
-  return svg;
-}
-
-const num = (v) => {
-  const n = parseFloat(String(v).replace(",", "."));
-  return Number.isFinite(n) ? n : 0;
-};
-
-// ======================================================================
-// Avisos e log
-// ======================================================================
-let toastTimer;
-function toast(msg, erro = false) {
-  const t = $("toast");
-  t.textContent = msg;
-  t.className = "toast" + (erro ? " erro" : "");
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, erro ? 4500 : 2500);
-}
-
-function log(msg, erro = false) {
-  const li = h("li", { class: erro ? "erro" : "" }, `${new Date().toLocaleTimeString("pt-BR")} ${msg}`);
-  $("log").prepend(li);
-  while ($("log").children.length > 60) $("log").lastChild.remove();
-}
 
 // ======================================================================
 // Impressora
@@ -103,7 +54,21 @@ for (const t of [impBT, impUSB]) {
 /** No PC da loja, salva o backup dos pedidos em ~/Backups-Loja (pela ponte). */
 function backupNoPC() {
   if (imp !== impUSB) return;
-  impUSB.backup(store.exportar()).catch((e) => log("Backup: " + e.message, true));
+  impUSB.backup(store.exportar())
+    .then(() => { store.marcarBackup(); atualizarAvisoBackup(); })
+    .catch((e) => log("Backup: " + e.message, true));
+}
+
+/** Lembrete de backup (no celular não há backup automático). */
+function atualizarAvisoBackup() {
+  const dias = store.diasSemBackup();
+  $("backupInfo").textContent = dias === Infinity
+    ? "Nenhum backup feito ainda."
+    : `Último backup: ${new Date(store.estado.ultimoBackup).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`;
+  $("avisoBackupTxt").textContent = dias === Infinity
+    ? "Você ainda não fez backup dos pedidos."
+    : `Seu último backup foi há ${dias} dias.`;
+  $("avisoBackup").hidden = !store.precisaBackup();
 }
 
 /**
@@ -168,55 +133,12 @@ $("btnDesconectar").addEventListener("click", () => {
 // ======================================================================
 let logoRaster = null;
 
-function carregarImagem(src) {
-  return new Promise((ok, falha) => {
-    const img = new Image();
-    img.onload = () => ok(img);
-    img.onerror = () => falha(new Error("Não consegui abrir a imagem."));
-    img.src = src;
-  });
-}
-
 async function prepararLogo() {
   try {
-    const img = await carregarImagem(loja().logoDataUrl || "../icons/logo-print.png");
-    const largura = Math.min(320, LARGURA_PONTOS, img.naturalWidth);
-    const altura = Math.round((img.naturalHeight * largura) / img.naturalWidth);
-    const cv = $("previaLogo");
-    cv.width = largura; cv.height = altura;
-    const ctx = cv.getContext("2d", { willReadFrequently: true });
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, largura, altura);
-    ctx.drawImage(img, 0, 0, largura, altura);
-    const { data } = ctx.getImageData(0, 0, largura, altura);
-    const cinza = new Uint8ClampedArray(largura * altura);
-    for (let i = 0; i < cinza.length; i++) {
-      cinza[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-    }
-    const pixels = ditherFloydSteinberg(cinza, largura, altura);
-    const out = ctx.createImageData(largura, altura);
-    for (let i = 0; i < pixels.length; i++) { const v = pixels[i] ? 0 : 255; out.data.set([v, v, v, 255], i * 4); }
-    ctx.putImageData(out, 0, 0);
-    logoRaster = { pixels, largura, altura };
+    logoRaster = await rasterizarLogo(loja().logoDataUrl || "../icons/logo-print.png", $("previaLogo"));
   } catch (e) {
     logoRaster = null;
     log("Logo: " + e.message, true);
-  }
-}
-
-/** Reduz a imagem enviada para no máximo 320 px e guarda como dataURL. */
-async function lerLogoArquivo(arq) {
-  const url = URL.createObjectURL(arq);
-  try {
-    const img = await carregarImagem(url);
-    const largura = Math.min(320, img.naturalWidth);
-    const altura = Math.round((img.naturalHeight * largura) / img.naturalWidth);
-    const cv = h("canvas", { width: largura, height: altura });
-    const ctx = cv.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, largura, altura);
-    ctx.drawImage(img, 0, 0, largura, altura);
-    return cv.toDataURL("image/png");
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
@@ -229,21 +151,10 @@ function irPara(tela) {
   $("barraTotal").hidden = tela !== "novo";
   if (tela === "pedidos") renderPedidos();
   if (tela === "ajustes") preencherAjustes();
-  if (tela === "cardapio" && !editado) renderEditorCardapio();
+  if (tela === "cardapio") telaCardapio.abrir();
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll(".abas button").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.tela)));
-
-function segmento(id, aoMudar) {
-  const el = $(id);
-  el.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-v]");
-    if (!b) return;
-    el.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
-    aoMudar(b.dataset.v);
-  });
-  return (v) => el.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x.dataset.v === v));
-}
 
 // ======================================================================
 // Novo pedido
@@ -424,6 +335,7 @@ $("btnFinalizar").addEventListener("click", async () => {
 
   const salvo = store.adicionarPedido(JSON.parse(JSON.stringify(p)));
   backupNoPC();
+  atualizarAvisoBackup();
   ultimoPedido = salvo;
   abrirDialogo(salvo);
   const ok = await imprimir(viasDoPedido(salvo, loja(), logoRaster));
@@ -447,11 +359,6 @@ function abrirDialogo(p) {
   $("dlgCopiar").hidden = !temWhats;
   if (temWhats) $("dlgWhats").href = linkWhatsApp(p.cliente?.telefone, mensagemWhatsApp(p, loja()));
   $("dlgPedido").showModal();
-}
-
-async function copiar(texto) {
-  try { await navigator.clipboard.writeText(texto); toast("Mensagem copiada."); }
-  catch { toast("Não consegui copiar.", true); }
 }
 
 $("dlgCopiar").addEventListener("click", () => ultimoPedido && copiar(mensagemWhatsApp(ultimoPedido, loja())));
@@ -571,144 +478,14 @@ $("cfgLogoPadrao").addEventListener("click", async () => {
 });
 
 // ---------- aba Cardápio (editar e publicar no site) ----------
-let rascunho;
-let editado = false;
-
-function renderEditorCardapio() {
-  rascunho = {
-    cardapio: JSON.parse(JSON.stringify(cardapio())),
-    aberto: loja().aberto !== false,
-    aviso: loja().aviso || "",
-    taxa: loja().taxaEntrega,
-    whats: loja().whatsappPedidos || loja().telefone || "",
-  };
-  editado = false;
-  $("cfgAberto").checked = rascunho.aberto;
-  $("cfgAviso").value = rascunho.aviso;
-  $("cfgTaxaCard").value = rascunho.taxa;
-  $("cfgWhatsPed").value = rascunho.whats;
-  atualizarTextoAberto();
-  desenharEditor();
-}
-
-function atualizarTextoAberto() {
-  $("txtAberto").textContent = $("cfgAberto").checked
-    ? "Clientes podem enviar pedidos."
-    : "O cardápio mostra que a loja está fechada.";
-}
-
-const marcar = () => { editado = true; $("cardStatus").textContent = "Alterações não publicadas."; $("cardStatus").className = "dica"; };
-
-function desenharEditor() {
-  const c = rascunho.cardapio;
-  const inp = (props) => h("input", { ...props, oninput: (e) => { props.oninput(e); marcar(); } });
-  const remover = (lista, i, rotulo) => h("button", {
-    type: "button", class: "remover", ariaLabel: "Remover " + rotulo,
-    onclick: () => { lista.splice(i, 1); marcar(); desenharEditor(); },
-  }, icone("i-x"));
-
-  $("edTamanhos").replaceChildren(
-    h("div", { class: "ed-linha ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {}, "Grátis"), h("span", {})),
-    ...c.tamanhos.map((t, i) => h("div", { class: "ed-linha" },
-      inp({ value: t.nome, ariaLabel: "Nome do tamanho", oninput: (e) => { t.nome = e.target.value; } }),
-      inp({ value: t.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", ariaLabel: "Preço", oninput: (e) => { t.preco = num(e.target.value); } }),
-      inp({ value: t.gratis, type: "number", inputMode: "numeric", min: "0", ariaLabel: "Complementos grátis", oninput: (e) => { t.gratis = Math.max(0, Math.round(num(e.target.value))); } }),
-      remover(c.tamanhos, i, "tamanho"),
-    )),
-  );
-  $("edComplementos").replaceChildren(...c.complementos.map((nome, i) => h("div", { class: "ed-linha comp" },
-    inp({ value: nome, ariaLabel: "Complemento", oninput: (e) => { c.complementos[i] = e.target.value; } }),
-    remover(c.complementos, i, "complemento"),
-  )));
-  $("edAdicionais").replaceChildren(
-    h("div", { class: "ed-linha adic ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {})),
-    ...c.adicionais.map((a, i) => h("div", { class: "ed-linha adic" },
-      inp({ value: a.nome, ariaLabel: "Nome do adicional", oninput: (e) => { a.nome = e.target.value; } }),
-      inp({ value: a.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", ariaLabel: "Preço", oninput: (e) => { a.preco = num(e.target.value); } }),
-      remover(c.adicionais, i, "adicional"),
-    )),
-  );
-}
-
-function focarUltimo(id) {
-  const campos = $(id).querySelectorAll("input");
-  campos[id === "edComplementos" ? campos.length - 1 : campos.length - (id === "edTamanhos" ? 3 : 2)]?.focus();
-}
-
-$("addTamanho").addEventListener("click", () => {
-  rascunho.cardapio.tamanhos.push({ id: "t" + Date.now().toString(36), nome: "Açaí ", preco: 0, gratis: 3 });
-  marcar(); desenharEditor(); focarUltimo("edTamanhos");
-});
-$("addComplemento").addEventListener("click", () => {
-  rascunho.cardapio.complementos.push("");
-  marcar(); desenharEditor(); focarUltimo("edComplementos");
-});
-$("addAdicional").addEventListener("click", () => {
-  rascunho.cardapio.adicionais.push({ nome: "", preco: 0 });
-  marcar(); desenharEditor(); focarUltimo("edAdicionais");
-});
-$("cfgAberto").addEventListener("change", () => { atualizarTextoAberto(); marcar(); });
-["cfgAviso", "cfgTaxaCard", "cfgWhatsPed"].forEach((id) => $(id).addEventListener("input", marcar));
-$("btnDesfazerCardapio").addEventListener("click", () => {
-  renderEditorCardapio();
-  $("cardStatus").textContent = "Alterações desfeitas.";
-});
-
-function statusCardapio(msg, tipo = "") {
-  $("cardStatus").textContent = msg;
-  $("cardStatus").className = "dica " + tipo;
-}
-
-$("btnSalvarCardapio").addEventListener("click", async () => {
-  const c = rascunho.cardapio;
-  const limpo = {
-    tamanhos: c.tamanhos.filter((t) => t.nome.trim()).map((t) => ({ ...t, nome: t.nome.trim() })),
-    complementos: [...new Set(c.complementos.map((x) => x.trim()).filter(Boolean))],
-    adicionais: c.adicionais.filter((a) => a.nome.trim()).map((a) => ({ nome: a.nome.trim(), preco: num(a.preco) })),
-  };
-  const novaLoja = {
-    ...loja(),
-    aberto: $("cfgAberto").checked,
-    aviso: $("cfgAviso").value.trim(),
-    taxaEntrega: num($("cfgTaxaCard").value),
-    whatsappPedidos: $("cfgWhatsPed").value.trim(),
-  };
-  const publico = montarCardapioPublico({ loja: novaLoja, cardapio: limpo });
-  const erros = validarCardapioPublico(publico);
-  if (erros.length) { statusCardapio(erros[0], "erro"); toast(erros[0], true); return; }
-
-  // 1) salva no celular (vale para o app na hora)
-  store.estado.cardapio = limpo;
-  store.estado.loja = novaLoja;
-  if (!store.salvar()) { statusCardapio("Não consegui salvar no celular.", "erro"); return; }
-  itemAtual = itemVazio();
-  renderMontagem();
-  $("taxa").value = novaLoja.taxaEntrega;
-  atualizarFormulario();
-  renderEditorCardapio();
-
-  // 2) publica no site
-  const cfg = lerConfig();
-  if (!cfg.token) {
-    statusCardapio("Salvo neste celular. Para atualizar o site, configure a Publicação do site em Ajustes.", "erro");
-    toast("Salvo no app. O site ainda não foi atualizado.");
-    return;
-  }
-  const b = $("btnSalvarCardapio");
-  b.disabled = true;
-  b.textContent = "Publicando…";
-  try {
-    await publicarCardapio(publico, { token: cfg.token, repo: cfg.repo || REPO_PADRAO });
-    const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-    statusCardapio(`Publicado às ${hora}. O site atualiza em 1 a 2 minutos.`, "ok");
-    toast("Cardápio publicado.");
-  } catch (e) {
-    statusCardapio("Salvo no app, mas não publicou: " + e.message, "erro");
-    toast(e.message, true);
-  } finally {
-    b.disabled = false;
-    b.textContent = "Salvar e publicar no site";
-  }
+const telaCardapio = iniciarTelaCardapio({
+  store,
+  aoMudarCardapio: () => {
+    itemAtual = itemVazio();
+    renderMontagem();
+    $("taxa").value = loja().taxaEntrega;
+    atualizarFormulario();
+  },
 });
 
 // ---------- publicação: código de acesso ----------
@@ -736,20 +513,28 @@ $("btnPubApagar").addEventListener("click", () => {
 });
 
 // ---------- backup ----------
-$("btnExportar").addEventListener("click", () => {
+function baixarBackup() {
   const blob = new Blob([store.exportar()], { type: "application/json" });
   const a = h("a", { href: URL.createObjectURL(blob), download: `backup-sonho-gelado-${hojeISO()}.json` });
   document.body.append(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-});
+  store.marcarBackup();
+  atualizarAvisoBackup();
+  toast("Backup baixado. Guarde o arquivo fora do celular (Drive ou WhatsApp).");
+}
+$("btnExportar").addEventListener("click", baixarBackup);
+$("btnBackupAgora").addEventListener("click", baixarBackup);
 $("arqImportar").addEventListener("change", async (e) => {
   const arq = e.target.files?.[0];
   if (!arq) return;
   if (!confirm("Restaurar o backup substitui os dados atuais deste celular. Continuar?")) { e.target.value = ""; return; }
   try {
-    store.importar(await arq.text());
-    toast("Backup restaurado.");
+    const descartados = store.importar(await arq.text());
+    toast(descartados
+      ? `Backup restaurado. ${descartados} ${descartados === 1 ? "pedido estragado foi ignorado" : "pedidos estragados foram ignorados"}.`
+      : "Backup restaurado.", descartados > 0);
+    atualizarAvisoBackup();
     await prepararLogo();
     preencherAjustes();
     limparNovoPedido();
@@ -875,7 +660,7 @@ $("btnSyncCardapio").addEventListener("click", async () => {
     if (!confirm(`Substituir o cardápio do app pelo do site (${c.tamanhos.length} tamanhos, ${c.adicionais.length} adicionais)?`)) return;
     store.estado.cardapio = { tamanhos: c.tamanhos, complementos: c.complementos, adicionais: c.adicionais };
     Object.assign(loja(), { taxaEntrega: c.loja.taxaEntrega, aberto: c.loja.aberto, aviso: c.loja.aviso });
-    renderEditorCardapio();
+    telaCardapio.recarregar();
     store.salvar();
     itemAtual = itemVazio();
     renderMontagem();
@@ -911,6 +696,7 @@ $("btnAbrirCardapio").href = linkCardapio();
 limparNovoPedido();
 prepararLogo();
 if (ehLoja) importarDoLink();
+atualizarAvisoBackup();
 
 async function iniciarImpressora() {
   // PC da loja: se a ponte USB responder, ela vira a impressora padrão.

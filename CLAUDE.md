@@ -5,7 +5,9 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 
 ## Comandos
 - Testes: `npm test` (node --test, Node 20+) e `python3 -m unittest discover ponte`
-- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py` e `python3 tests/e2e_cardapio.py` (Playwright)
+- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py` e `python3 tests/e2e_cardapio.py` (Playwright).
+  Rode-os com a ponte desligada: se ela responder em 127.0.0.1:9101 o app usa USB e o teste de Bluetooth falha.
+- CI (`.github/workflows/testes.yml`): unitários, ponte e os três E2E.
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
@@ -16,12 +18,14 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/usb.js` + `ponte/ponte_impressora.py`: transporte USB no PC da loja via ponte local 127.0.0.1:9101 (mesma interface do BLE). `ponte/instalar.sh` instala serviço systemd de usuário, grupo lp, Chrome e autostart.
 - `js/pix.js`: BR Code Pix (puro, testado contra o exemplo do Bacen).
 - `js/pedido.js`: regras do pedido, vias de impressão, WhatsApp, fechamento (puro).
-- `js/store.js`: localStorage + backup; `normalizar()` valida tudo que entra.
+- `js/store.js`: localStorage + backup; `normalizar()`/`normalizarPedido()` validam tudo que entra (pedido estragado é descartado, campo estragado é consertado). Guarda `ultimoBackup` para o lembrete de 7 dias.
 - `js/pedidoweb.js`: mensagem do cliente + link curto #p= (base62, deflate, CRC16) e leitura dela; preços sempre recalculados.
 - `js/publicar.js`: grava cardapio.json via API do GitHub. Token só em localStorage próprio, nunca no backup nem na tela.
 - `js/acesso.js`: portão do app da loja (só o aparelho da loja; recuperação por /loja/?ativar=loja). Não protege segredo: os dados já ficam só no aparelho.
 - `js/modelos.js`: páginas de teste da impressora.
-- `js/app.js`: só a ligação com a interface.
+- `js/app.js`: só a ligação com a interface (pedido, pedidos do dia, ajustes, impressora).
+- `js/ui.js`: utilitários de tela (`$`, `h`, `toast`, `log`, `segmento`, `copiar`). `js/logo.js`: logo em 1 bit.
+- `js/tela-cardapio.js`: aba Cardápio (editor + publicar). Nova tela grande = novo `tela-*.js` com `iniciar…()`.
 
 ## Regras da impressora
 - Todo trabalho começa com `EscPos().init()`: ESC @, FS . (desliga GB18030) e ESC t 16 (WPC1252).

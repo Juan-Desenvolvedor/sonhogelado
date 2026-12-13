@@ -70,7 +70,8 @@ O app detecta a ponte sozinho e passa a imprimir pelo USB; no celular continua u
 3. Em **Ajustes → Cardápio**, cadastre os tamanhos, complementos e adicionais.
 4. Faça um pedido de teste em **Ajustes → Impressora → Pedido de exemplo**.
 
-Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de vez em quando.
+Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de vez em quando: se passar
+7 dias sem backup, o app mostra um aviso no topo com o botão **Baixar backup**. No PC, a ponte faz o backup sozinha.
 
 ## Arquitetura
 
@@ -87,7 +88,9 @@ js/pedir.js    cardápio digital do cliente
 js/publicar.js publica o cardapio.json no GitHub (API contents)
 js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
 js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão
-js/app.js      interface
+js/app.js      interface (pedido, pedidos do dia, ajustes, impressora)
+js/tela-cardapio.js aba Cardápio (editor e publicação)
+js/ui.js       utilitários de tela; js/logo.js logo em 1 bit para a impressora
 ```
 
 Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados sem navegador.
@@ -95,7 +98,7 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 75 testes unitários (node --test)
+npm test                                   # 82 testes unitários (node --test)
 python3 -m unittest discover ponte          # 10 testes da ponte USB
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)

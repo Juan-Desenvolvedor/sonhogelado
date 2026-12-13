@@ -42,6 +42,11 @@
     Este navegador não tem Bluetooth. Abra o app no Chrome do Android.
   </p>
 
+  <div id="avisoBackup" class="aviso aviso-backup" hidden>
+    <span id="avisoBackupTxt"></span>
+    <button type="button" id="btnBackupAgora" class="btn sec peq">Baixar backup</button>
+  </div>
+
   <main>
     <!-- ===================== NOVO PEDIDO ===================== -->
     <section id="tela-novo" class="tela ativa" aria-label="Novo pedido">
@@ -267,6 +272,7 @@
       <details class="grupo">
         <summary>Backup</summary>
         <p class="dica">Os pedidos ficam guardados só neste celular. Baixe um backup de vez em quando.</p>
+        <p id="backupInfo" class="dica"></p>
         <div class="linha">
           <button type="button" id="btnExportar" class="btn sec">Baixar backup</button>
           <label class="btn sec arquivo">Restaurar backup<input type="file" id="arqImportar" accept="application/json,.json" hidden></label>

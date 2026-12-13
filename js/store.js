@@ -3,6 +3,8 @@ import { CARDAPIO_EXEMPLO, LOJA_PADRAO } from "./pedido.js";
 
 const CHAVE = "sonhogelado.v1";
 const MAX_DIAS_HISTORICO = 60;
+export const DIAS_LEMBRETE_BACKUP = 7;
+const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 const clonar = (o) => JSON.parse(JSON.stringify(o));
 
@@ -18,6 +20,55 @@ export function estadoInicial() {
     cardapio: clonar(CARDAPIO_EXEMPLO),
     pedidos: [],        // todos os pedidos (com campo dia = AAAA-MM-DD)
     contador: { dia: "", ultimo: 0 },
+    ultimoBackup: "",   // data/hora ISO do último backup (baixado ou salvo no PC)
+  };
+}
+
+const texto = (v) => (typeof v === "string" ? v : v == null ? "" : String(v));
+const numero = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/** Um copo do pedido; null se não der para aproveitar. */
+function normalizarItem(i) {
+  if (!i || typeof i !== "object" || !texto(i.nome).trim()) return null;
+  const qtd = Math.round(numero(i.qtd));
+  return {
+    ...i,
+    nome: texto(i.nome),
+    preco: numero(i.preco),
+    qtd: qtd >= 1 ? qtd : 1,
+    complementos: Array.isArray(i.complementos) ? i.complementos.filter((c) => typeof c === "string") : [],
+    adicionais: Array.isArray(i.adicionais)
+      ? i.adicionais.filter((a) => a && typeof a === "object" && texto(a.nome).trim())
+        .map((a) => ({ nome: texto(a.nome), preco: numero(a.preco) }))
+      : [],
+    obs: texto(i.obs),
+  };
+}
+
+/** Um pedido salvo; null se faltar o que as telas precisam (id, dia, número, itens). */
+export function normalizarPedido(p) {
+  if (!p || typeof p !== "object") return null;
+  if (typeof p.id !== "string" || !p.id || !DIA_ISO.test(p.dia)) return null;
+  const numeroPedido = Math.round(numero(p.numero));
+  if (numeroPedido < 0 || !Array.isArray(p.itens)) return null;
+  const itens = p.itens.map(normalizarItem).filter(Boolean);
+  if (!itens.length) return null;
+  const criado = new Date(p.criadoEm);
+  const c = p.cliente && typeof p.cliente === "object" ? p.cliente : {};
+  return {
+    ...p,
+    numero: numeroPedido,
+    itens,
+    criadoEm: Number.isNaN(criado.getTime()) ? `${p.dia}T12:00:00.000Z` : criado.toISOString(),
+    origem: texto(p.origem) || "balcao",
+    pagamento: texto(p.pagamento) || "pix",
+    entrega: !!p.entrega,
+    taxaEntrega: numero(p.taxaEntrega),
+    cliente: {
+      nome: texto(c.nome), telefone: texto(c.telefone), endereco: texto(c.endereco),
+      bairro: texto(c.bairro), referencia: texto(c.referencia),
+    },
+    cancelado: !!p.cancelado,
   };
 }
 
@@ -37,8 +88,12 @@ export function normalizar(e) {
       complementos: Array.isArray(e.cardapio?.complementos) ? e.cardapio.complementos : base.cardapio.complementos,
       adicionais: Array.isArray(e.cardapio?.adicionais) ? e.cardapio.adicionais : base.cardapio.adicionais,
     },
-    pedidos: Array.isArray(e.pedidos) ? e.pedidos : [],
-    contador: e.contador && typeof e.contador === "object" ? e.contador : base.contador,
+    pedidos: Array.isArray(e.pedidos) ? e.pedidos.map(normalizarPedido).filter(Boolean) : [],
+    contador: e.contador && typeof e.contador === "object" && DIA_ISO.test(e.contador.dia)
+      ? { dia: e.contador.dia, ultimo: Math.max(0, Math.round(numero(e.contador.ultimo))) }
+      : base.contador,
+    ultimoBackup: typeof e.ultimoBackup === "string" && !Number.isNaN(new Date(e.ultimoBackup).getTime())
+      ? e.ultimoBackup : "",
   };
 }
 
@@ -99,6 +154,23 @@ export class Store {
     return this.estado.pedidos.filter((p) => p.dia === dia);
   }
 
+  /** Anota que um backup foi feito agora. */
+  marcarBackup(agora = new Date()) {
+    this.estado.ultimoBackup = agora.toISOString();
+    this.salvar();
+  }
+
+  /** Dias desde o último backup (Infinity se nunca houve). */
+  diasSemBackup(agora = new Date()) {
+    if (!this.estado.ultimoBackup) return Infinity;
+    return Math.floor((agora - new Date(this.estado.ultimoBackup)) / 86400000);
+  }
+
+  /** Só lembra do backup quando há pedidos a perder e o último é antigo. */
+  precisaBackup(agora = new Date()) {
+    return this.estado.pedidos.length > 0 && this.diasSemBackup(agora) >= DIAS_LEMBRETE_BACKUP;
+  }
+
   limparAntigos(agora = new Date()) {
     const limite = new Date(agora);
     limite.setDate(limite.getDate() - MAX_DIAS_HISTORICO);
@@ -110,10 +182,16 @@ export class Store {
     return JSON.stringify({ ...this.estado, exportadoEm: new Date().toISOString() }, null, 2);
   }
 
-  importar(texto) {
-    const dados = JSON.parse(texto); // lança erro se o arquivo não for JSON
-    if (!dados || !dados.loja || !dados.cardapio) throw new Error("Arquivo de backup inválido.");
-    this.estado = normalizar(dados);
+  /** Restaura um backup. Devolve quantos pedidos foram descartados por estarem estragados. */
+  importar(conteudo) {
+    const dados = JSON.parse(conteudo); // lança erro se o arquivo não for JSON
+    if (!dados || typeof dados !== "object" || !dados.loja || !dados.cardapio) {
+      throw new Error("Arquivo de backup inválido.");
+    }
+    const novo = normalizar(dados);
+    const recebidos = Array.isArray(dados.pedidos) ? dados.pedidos.length : 0;
+    this.estado = novo;
     this.salvar();
+    return recebidos - novo.pedidos.length;
   }
 }
