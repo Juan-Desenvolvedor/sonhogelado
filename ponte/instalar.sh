@@ -69,6 +69,13 @@ if command -v google-chrome >/dev/null; then
   verde "Chrome já instalado."
   CHROME=google-chrome
 else
+  if ! sudo apt-get check >/dev/null 2>&1; then
+    vermelho "O sistema tem uma atualização pela metade e o apt não instala nada até resolver."
+    echo "Rode estes comandos e depois rode 'bash instalar.sh' de novo:"
+    echo "  sudo apt --fix-broken install -y"
+    echo "  sudo apt update && sudo apt full-upgrade -y"
+    exit 1
+  fi
   amarelo "Instalando o Google Chrome (site oficial do Google)…"
   TMPDEB="$(mktemp --suffix=.deb)"
   curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o "$TMPDEB"
