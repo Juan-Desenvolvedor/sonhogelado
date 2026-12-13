@@ -13,8 +13,10 @@ e o mesmo fechamento de caixa. É um Flask pequeno com SQLite: só `flask` para 
 ## Colocar no ar (PythonAnywhere, plano grátis)
 
 1. Crie uma conta em https://www.pythonanywhere.com (plano *Beginner*, grátis).
-   No resto deste guia, `USUARIO` é o seu nome de usuário de lá.
-2. Abra **Consoles → Bash** e rode:
+2. Na aba **Web**: *Add a new web app → Next → Manual configuration* (não "Flask") → a mesma versão do
+   Python do console (ex.: 3.13) → *Next* até terminar. Faça isto **antes** do passo 4, porque criar o
+   web app coloca um arquivo de configuração padrão por cima.
+3. Abra **Consoles → Bash** e rode:
 
    ```bash
    git clone https://github.com/juan-desenvolvedor/sonhogelado.git
@@ -24,26 +26,32 @@ e o mesmo fechamento de caixa. É um Flask pequeno com SQLite: só `flask` para 
    cat .token
    ```
 
-   O último comando mostra o **código de acesso**. Guarde-o: ele vai ser digitado no PC e no celular.
-   O arquivo `.token` não vai para o GitHub.
-3. Na aba **Web**: *Add a new web app → Manual configuration →* a versão mais nova do Python.
-4. Ainda na aba **Web**, abra o **WSGI configuration file**, apague tudo e deixe só isto
-   (troque `USUARIO`):
+   O último comando mostra o **código de acesso**. Guarde-o (não mande por chat nem e-mail): ele vai ser
+   digitado no PC e no celular. O arquivo `.token` não vai para o GitHub.
+4. Ainda no console, aponte o site para o servidor. O endereço e o arquivo usam o usuário **em minúsculas**
+   (`${USER,,}`), mesmo que ele tenha maiúsculas:
 
-   ```python
+   ```bash
+   U=${USER,,}; cat > /var/www/${U}_pythonanywhere_com_wsgi.py <<EOF
    import sys
-   sys.path.insert(0, "/home/USUARIO/sonhogelado/servidor")
+   sys.path.insert(0, "/home/$USER/sonhogelado/servidor")
    from wsgi import application
+   EOF
    ```
 
-5. Toque em **Reload**. Abra `https://USUARIO.pythonanywhere.com/api/saude` no navegador:
-   se aparecer `Código de acesso errado`, o servidor está no ar (o navegador não manda o código).
-6. No app da loja, **no PC e no celular**: *Ajustes → Sincronização* → endereço
-   `https://USUARIO.pythonanywhere.com`, o código de acesso, **Salvar e testar**.
+5. Na aba **Web**: ligue **Force HTTPS** e toque em **Reload**. Teste no console:
 
-No plano grátis, o PythonAnywhere pede para entrar no site e tocar em **Run until 3 months from today**
-na aba **Web** a cada 3 meses. Sem isso, o servidor sai do ar e o app volta a funcionar só no
-aparelho, sem perder pedidos, até você renovar.
+   ```bash
+   curl -s https://${USER,,}.pythonanywhere.com/api/saude -H "Authorization: Bearer $(cat ~/sonhogelado/servidor/.token)"
+   ```
+
+   Deve aparecer `{"ok":true,"pedidos":0,"versao":"1.0.0"}`. Se der erro, veja o *error log* na aba Web.
+6. No app da loja, **no PC e no celular**: *Ajustes → Sincronização* → endereço
+   `https://USUARIO.pythonanywhere.com` (em minúsculas), o código de acesso, **Salvar e testar**.
+
+**Renovação:** no plano grátis o site precisa ser renovado **todo mês**: entre no PythonAnywhere, aba **Web**,
+botão **"Run until 1 month from today"**. Eles mandam um e-mail uma semana antes. Se esquecer, nada se perde:
+o app volta a funcionar só no aparelho até você renovar, e depois sincroniza o que ficou esperando.
 
 **Atualizar o servidor:** no console Bash, rode `cd ~/sonhogelado && git pull` e toque em **Reload** na aba Web.
 
