@@ -227,6 +227,10 @@ export function normalizarCardapioPublico(c) {
       taxaEntrega: numero(c.loja?.taxaEntrega),
       aviso: txt(c.loja?.aviso, 200),
       aberto: c.loja?.aberto !== false,
+      pedidosOnline: c.loja?.pedidosOnline !== false,
+      pix: c.loja?.pix?.chave ? {
+        chave: txt(c.loja.pix.chave, 77), nome: txt(c.loja.pix.nome, 25) || "LOJA", cidade: txt(c.loja.pix.cidade, 15) || "BRASIL",
+      } : null,
     },
     tamanhos: c.tamanhos.map((t) => ({
       id: txt(t.id, 40), nome: txt(t.nome, 60), preco: numero(t.preco), gratis: Math.max(0, Math.round(numero(t.gratis))),
@@ -307,3 +311,35 @@ export function acharCodigoLink(texto) {
 // reaproveita o JSON compacto de `codificar` sem o base64 intermediário
 function deBase64UrlParaTexto(s) { return deBase64Url(s); }
 function paraBase64UrlDeTexto(t) { return paraBase64Url(t); }
+
+/**
+ * Valida e limita um pedido vindo da nuvem (Firestore), no formato completo
+ * (cliente{...}, itens[{tamanhoId, nome, preco, qtd, complementos, adicionais[{nome, preco}], obs}]).
+ * Mesmo cuidado do link: nada do cliente é confiável; os preços são refeitos por `reprecificar`.
+ */
+export function sanitizarPedidoCliente(d) {
+  if (!d || typeof d !== "object" || !Array.isArray(d.itens) || !d.itens.length) {
+    throw new Error("Pedido online inválido.");
+  }
+  const c = d.cliente && typeof d.cliente === "object" ? d.cliente : {};
+  return {
+    origem: "site",
+    entrega: !!d.entrega,
+    pagamento: Object.hasOwn(PAGAMENTOS, d.pagamento) && d.pagamento !== "pago" ? d.pagamento : "pix",
+    trocoPara: String(numero(d.trocoPara) || ""),
+    obs: txt(d.obs),
+    cliente: {
+      nome: txt(c.nome, 80), telefone: txt(c.telefone, 30), endereco: txt(c.endereco),
+      bairro: txt(c.bairro, 80), referencia: txt(c.referencia),
+    },
+    itens: d.itens.slice(0, MAX_ITENS).filter((i) => i && typeof i === "object").map((i) => ({
+      tamanhoId: txt(i.tamanhoId, 40), nome: txt(i.nome, 80), preco: numero(i.preco),
+      qtd: Math.min(50, Math.max(1, Math.round(numero(i.qtd)) || 1)),
+      complementos: (Array.isArray(i.complementos) ? i.complementos : []).slice(0, 20).map((x) => txt(x, 60)).filter(Boolean),
+      adicionais: (Array.isArray(i.adicionais) ? i.adicionais : []).slice(0, 20)
+        .map((a) => ({ nome: txt(a?.nome, 60), preco: numero(a?.preco) }))
+        .filter((a) => a.nome),
+      obs: txt(i.obs),
+    })),
+  };
+}

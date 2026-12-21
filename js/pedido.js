@@ -2,7 +2,7 @@
 import { EscPos, linhaDupla, quebrarLinhas, COLUNAS } from "./escpos.js";
 import { gerarPix } from "./pix.js";
 
-export const ORIGENS = { whatsapp: "WhatsApp", ifood: "iFood", balcao: "Balcão" };
+export const ORIGENS = { site: "Cardápio online", whatsapp: "WhatsApp", ifood: "iFood", balcao: "Balcão" };
 export const PAGAMENTOS = {
   pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão na entrega", pago: "Pago no app",
 };
@@ -150,7 +150,8 @@ export function viaEntrega(p, loja, logo) {
   pr.separator();
 
   for (const item of p.itens) {
-    pr.bold(true).line(linhaDupla(`${item.qtd}x ${item.nome}`, brl(subtotalItem(item)))).bold(false);
+    // preço do copo sozinho; cada adicional vem na linha dele (a soma bate com o subtotal)
+    pr.bold(true).line(linhaDupla(`${item.qtd}x ${item.nome}`, brl(item.preco * item.qtd))).bold(false);
     if (item.complementos.length) pr.paragraph("  " + item.complementos.join(", "));
     for (const a of item.adicionais) pr.line(linhaDupla("  + " + a.nome, brl(a.preco * item.qtd)));
     if (item.obs) pr.paragraph("  Obs: " + item.obs);

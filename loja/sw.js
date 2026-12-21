@@ -1,10 +1,10 @@
 // sw.js — cache do app para abrir offline (a impressão em si não precisa de internet).
-const VERSAO = "sonhogelado-loja-v5";
+const VERSAO = "sonhogelado-loja-v6";
 const ARQUIVOS = [
   "./", "manifest.json",
   "../style.css", "../cardapio.json",
   "../js/app.js", "../js/ble.js", "../js/escpos.js", "../js/modelos.js", "../js/pedido.js",
-  "../js/pix.js", "../js/store.js", "../js/pedidoweb.js", "../js/publicar.js", "../js/acesso.js", "../js/usb.js",
+  "../js/pix.js", "../js/store.js", "../js/pedidoweb.js", "../js/publicar.js", "../js/acesso.js", "../js/usb.js", "../js/nuvem.js", "../js/firebase-config.js",
   "../icons/icon-192.png", "../icons/icon-512.png", "../icons/logo-print.png", "../fonts/figtree.woff2",
 ];
 

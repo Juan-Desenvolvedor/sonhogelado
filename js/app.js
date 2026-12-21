@@ -9,7 +9,11 @@ import {
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
 import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
-import { decodificar, reprecificar, normalizarCardapioPublico, lerMensagem, lerCodigoLink, acharCodigoLink } from "./pedidoweb.js";
+import { decodificar, reprecificar, normalizarCardapioPublico, lerMensagem, lerCodigoLink, acharCodigoLink, sanitizarPedidoCliente } from "./pedidoweb.js";
+import {
+  nuvemConfigurada, emailLoja, entrarComGoogle, sair, aoMudarLogin, ehContaDaLoja,
+  ouvirPedidosNovos, reivindicar, anotarNumero,
+} from "./nuvem.js";
 import {
   montarCardapioPublico, validarCardapioPublico, publicarCardapio, testarAcesso,
   lerConfig, salvarConfig, apagarConfig, REPO_PADRAO,
@@ -933,5 +937,109 @@ async function iniciarImpressora() {
   imp.reconectarSalva().then((ok) => { if (ok) toast("Impressora reconectada."); }).catch(() => {});
 }
 if (ehLoja) iniciarImpressora();
+
+// ======================================================================
+// Pedidos online em tempo real (Firebase): alarme + impressão automática
+// ======================================================================
+const CHAVE_ONLINE = "sonhogelado.online";
+function cfgOnline() {
+  try { return { auto: true, alarme: true, ...JSON.parse(localStorage.getItem(CHAVE_ONLINE) || "{}") }; }
+  catch { return { auto: true, alarme: true }; }
+}
+function salvarCfgOnline(c) { try { localStorage.setItem(CHAVE_ONLINE, JSON.stringify(c)); } catch { /* sem storage */ } }
+
+let audio;
+function tocarAlarme() {
+  if (!cfgOnline().alarme) return;
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume?.();
+    const t0 = audio.currentTime;
+    [0, 0.35, 0.7].forEach((d, i) => {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = "square";
+      o.frequency.value = i === 2 ? 1320 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.25, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.28);
+      o.connect(g).connect(audio.destination);
+      o.start(t0 + d);
+      o.stop(t0 + d + 0.3);
+    });
+  } catch { /* sem áudio */ }
+}
+
+function statusOnline(texto, classe = "") {
+  $("onlineStatus").textContent = texto;
+  $("onlineStatus").className = "dica " + classe;
+}
+
+let pararEscuta = null;
+let filaOnline = Promise.resolve();
+
+/** Um pedido novo da nuvem: reivindica, recalcula preços, salva, alarme e imprime. */
+function receberPedidoOnline(doc) {
+  filaOnline = filaOnline.then(async () => {
+    let ganhou = false;
+    try { ganhou = await reivindicar(doc.id); } catch (e) { log("Nuvem: " + e.message, true); return; }
+    if (!ganhou) return; // outra janela já pegou este pedido
+    let cru;
+    try { cru = sanitizarPedidoCliente(doc.dados); } catch (e) { log("Pedido online inválido: " + e.message, true); return; }
+    const { pedido, avisos } = reprecificar(cru, cardapio());
+    const salvo = store.adicionarPedido({
+      ...pedido, origem: "site", taxaEntrega: pedido.entrega ? loja().taxaEntrega : 0, avisos,
+    });
+    anotarNumero(doc.id, salvo.numero).catch(() => {});
+    backupNoPC();
+    tocarAlarme();
+    toast(`Novo pedido ${numeroFormatado(salvo.numero)} — ${salvo.cliente.nome || "cliente"}`);
+    for (const a of avisos) log(`${numeroFormatado(salvo.numero)}: ${a}`, true);
+    if (document.getElementById("tela-pedidos").classList.contains("ativa")) renderPedidos();
+    if (cfgOnline().auto) await imprimir(viasDoPedido(salvo, loja(), logoRaster));
+  });
+  return filaOnline;
+}
+
+async function iniciarOnline() {
+  if (!nuvemConfigurada()) { statusOnline("Pedidos online não configurados."); return; }
+  const c = cfgOnline();
+  $("cfgAutoImprimir").checked = c.auto;
+  $("cfgAlarme").checked = c.alarme;
+  try {
+    await aoMudarLogin((u) => {
+      pararEscuta?.();
+      pararEscuta = null;
+      $("btnSairGoogle").hidden = !u;
+      $("btnEntrarGoogle").hidden = !!u;
+      if (!u) { statusOnline("Desconectado. Toque em Entrar com a conta da loja para receber pedidos online.", "online-erro"); return; }
+      if (!ehContaDaLoja(u)) {
+        statusOnline(`A conta ${u.email} não é a da loja${emailLoja() ? ` (${emailLoja()})` : ""}. Saia e entre com a conta certa.`, "online-erro");
+        return;
+      }
+      ouvirPedidosNovos(receberPedidoOnline, (e) => {
+        statusOnline("Conexão com os pedidos online caiu: " + (e?.message || e), "online-erro");
+        toast("Pedidos online desconectados. Veja Ajustes.", true);
+      }).then((p) => {
+        pararEscuta = p;
+        statusOnline(`Recebendo pedidos online em tempo real (${u.email}).`, "online-ok");
+      }).catch((e) => statusOnline("Não consegui ouvir os pedidos: " + e.message, "online-erro"));
+    });
+  } catch (e) {
+    statusOnline("Sem conexão com o servidor de pedidos: " + e.message, "online-erro");
+  }
+}
+
+$("btnEntrarGoogle").addEventListener("click", async () => {
+  try { await entrarComGoogle(); } catch (e) { toast("Não consegui entrar: " + e.message, true); }
+});
+$("btnSairGoogle").addEventListener("click", () => sair().catch(() => {}));
+$("cfgAutoImprimir").addEventListener("change", (e) => salvarCfgOnline({ ...cfgOnline(), auto: e.target.checked }));
+$("cfgAlarme").addEventListener("change", (e) => salvarCfgOnline({ ...cfgOnline(), alarme: e.target.checked }));
+$("btnTestarAlarme").addEventListener("click", () => { audio?.resume?.(); const c = cfgOnline(); salvarCfgOnline({ ...c, alarme: true }); tocarAlarme(); salvarCfgOnline(c); });
+// qualquer toque libera o áudio (o Chrome bloqueia som antes da primeira interação)
+document.addEventListener("pointerdown", () => audio?.resume?.(), { passive: true });
+
+if (ehLoja) iniciarOnline();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

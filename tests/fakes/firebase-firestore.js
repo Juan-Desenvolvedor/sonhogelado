@@ -1,0 +1,58 @@
+// Firestore falso para E2E: documentos em localStorage['fake.fs'] (mesma origem = compartilhado
+// entre o cardápio e o app) + BroadcastChannel para avisar as outras páginas em tempo real.
+const canal = new BroadcastChannel("fakefs");
+const ler = () => JSON.parse(localStorage.getItem("fake.fs") || "{}");
+const gravar = (d) => { localStorage.setItem("fake.fs", JSON.stringify(d)); canal.postMessage("mudou"); avisarLocal(); };
+const SERVER_TS = { __ts: true };
+const resolver = (v) => (v && v.__ts ? Date.now() : v);
+const ouvintes = new Set();
+function avisarLocal() { ouvintes.forEach((f) => f()); }
+canal.onmessage = () => avisarLocal();
+
+export function getFirestore() { return {}; }
+export function collection(_db, nome) { return { nome }; }
+export function serverTimestamp() { return SERVER_TS; }
+export async function addDoc(col, dados) {
+  if (localStorage.getItem("fake.falhar") === "1") throw new Error("falha simulada");
+  const d = ler();
+  const id = "doc" + Math.random().toString(36).slice(2, 9);
+  d[id] = Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, resolver(v)]));
+  d[id].__col = col.nome;
+  gravar(d);
+  return { id };
+}
+export function where(campo, op, valor) { return { campo, op, valor }; }
+export function query(col, ...conds) { return { col, conds }; }
+export function doc(_db, col, id) { return { col, id }; }
+export function onSnapshot(q, cb) {
+  const vistos = new Set();
+  const verificar = () => {
+    const d = ler();
+    const mudancas = [];
+    for (const [id, v] of Object.entries(d)) {
+      if (v.__col !== q.col.nome || vistos.has(id)) continue;
+      if (!q.conds.every((c) => v[c.campo] === c.valor)) continue;
+      vistos.add(id);
+      mudancas.push({ type: "added", doc: { id, data: () => v } });
+    }
+    if (mudancas.length) cb({ docChanges: () => mudancas });
+  };
+  ouvintes.add(verificar);
+  setTimeout(verificar, 0);
+  return () => ouvintes.delete(verificar);
+}
+export async function runTransaction(_db, fn) {
+  const d = ler();
+  const tx = {
+    get: async (ref) => ({ exists: () => !!d[ref.id], data: () => d[ref.id] }),
+    update: (ref, patch) => { Object.assign(d[ref.id], Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, resolver(v)]))); },
+  };
+  const r = await fn(tx);
+  gravar(d);
+  return r;
+}
+export async function updateDoc(ref, patch) {
+  const d = ler();
+  if (d[ref.id]) Object.assign(d[ref.id], patch);
+  gravar(d);
+}

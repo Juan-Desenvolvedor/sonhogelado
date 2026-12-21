@@ -35,3 +35,10 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - Interface pensada para uso rápido: botões grandes (≥ 44 px), poucas telas, nada de jargão.
 - Valores em reais como número; sempre arredondar em centavos (`arred`).
 - O service worker só intercepta GET do próprio site (nunca a API do GitHub).
+
+## Pedidos online (Firebase)
+- `js/firebase-config.js` (config pública) + `js/nuvem.js` (SDK por CDN, carregado sob demanda).
+- Cliente grava em `pedidos` (status "novo"); o app da loja, logado com `EMAIL_LOJA` (Google), ouve em
+  tempo real, reivindica por transação (sem impressão dupla), recalcula preços e imprime sozinho.
+- Segurança: `firestore.rules` (colar no console). Sem `EMAIL_LOJA` o cardápio volta ao WhatsApp.
+- Teste: `tests/e2e_online.py` com SDK falso em `tests/fakes/` (localStorage + BroadcastChannel).

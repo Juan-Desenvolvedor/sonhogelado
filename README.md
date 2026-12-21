@@ -117,3 +117,8 @@ USB + Bluetooth 3.0/4.0. Todo trabalho começa com `ESC @`, `FS .` (desliga o mo
 Fonte: Figtree (SIL Open Font License), embutida em `fonts/` para funcionar offline.
 
 Licença MIT.
+
+## Pedidos online em tempo real
+O cliente envia pelo cardápio e o pedido aparece no app da loja na hora, com alarme e impressão
+automática, sem recarregar. Usa Firebase (Firestore + login Google, plano gratuito). Se a nuvem
+falhar, o pedido vai pelo WhatsApp como antes.

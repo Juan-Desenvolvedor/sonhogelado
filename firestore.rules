@@ -1,0 +1,37 @@
+rules_version = '2';
+// Regras do Firestore — Sonho Gelado Açaí
+// Cole no console: Firestore Database → Regras → Publicar.
+// Troque EMAIL_DA_LOJA@gmail.com pelo e-mail Google da loja (o mesmo de js/firebase-config.js).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function ehLoja() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == "EMAIL_DA_LOJA@gmail.com";
+    }
+
+    function pedidoValido(p) {
+      return p.keys().hasOnly(["v", "status", "criadoEm", "dados"])
+        && p.v == 1
+        && p.status == "novo"
+        && p.criadoEm == request.time
+        && p.dados is map
+        && p.dados.keys().hasOnly(["entrega", "pagamento", "trocoPara", "obs", "cliente", "itens"])
+        && p.dados.cliente is map
+        && p.dados.cliente.nome is string && p.dados.cliente.nome.size() > 0 && p.dados.cliente.nome.size() <= 80
+        && p.dados.cliente.telefone is string && p.dados.cliente.telefone.size() >= 8 && p.dados.cliente.telefone.size() <= 30
+        && p.dados.itens is list && p.dados.itens.size() > 0 && p.dados.itens.size() <= 30
+        && p.dados.pagamento in ["pix", "dinheiro", "cartao"];
+    }
+
+    match /pedidos/{id} {
+      allow create: if pedidoValido(request.resource.data);   // qualquer cliente pode CRIAR
+      allow read, update, delete: if ehLoja();                // só a loja lê e atualiza
+    }
+
+    match /{documento=**} {
+      allow read, write: if false;
+    }
+  }
+}

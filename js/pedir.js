@@ -1,6 +1,8 @@
 // pedir.js — cardápio digital do cliente: monta o pedido e envia pelo WhatsApp da loja.
 import { brl, subtotalItem, calcularTotais, validarItem } from "./pedido.js";
 import { mensagemParaLoja, normalizarCardapioPublico, codigoLink } from "./pedidoweb.js";
+import { nuvemConfigurada, enviarPedidoOnline } from "./nuvem.js";
+import { gerarPix } from "./pix.js";
 
 const $ = (id) => document.getElementById(id);
 let cardapio;
@@ -145,7 +147,7 @@ function atualizar() {
   $("camposEndereco").hidden = !pedido.entrega;
   $("campoTroco").hidden = pedido.pagamento !== "dinheiro";
   $("infoPg").textContent = pedido.pagamento === "pix"
-    ? "A chave Pix vem na confirmação da loja."
+    ? "O código Pix aparece assim que você enviar o pedido."
     : pedido.pagamento === "cartao" ? "A maquininha vai com o entregador." : "";
 
   $("blocoCarrinho").hidden = pedido.itens.length === 0;
@@ -206,15 +208,63 @@ async function enviar() {
   if (!pedido.itens.length) return toast("Adicione pelo menos um açaí.", true);
   if (!pedido.cliente.nome) { $("cliNome").focus(); return toast("Informe seu nome.", true); }
   if (pedido.entrega && !pedido.cliente.endereco) { $("cliEnd").focus(); return toast("Informe o endereço de entrega.", true); }
+  if (pedido.cliente.telefone.replace(/\D/g, "").length < 10) { $("cliTel").focus(); return toast("Informe seu WhatsApp com DDD.", true); }
   const t = calcularTotais(pedido);
   if (pedido.pagamento === "dinheiro" && pedido.trocoPara && Number(pedido.trocoPara) < t.total) {
     return toast("O valor do troco é menor que o total.", true);
   }
+  const msg = await mensagemWhats();
+  // 1) pedido online: cai direto no app da loja e imprime sozinho
+  if (nuvemConfigurada() && cardapio.loja.pedidosOnline !== false) {
+    const b = $("btnEnviar");
+    b.disabled = true;
+    const rotulo = b.lastChild.textContent;
+    b.lastChild.textContent = "Enviando…";
+    try {
+      await enviarPedidoOnline(pedido);
+      mostrarEnviado(msg, t.total);
+      return;
+    } catch {
+      toast("Não consegui enviar online. Vamos mandar pelo WhatsApp.", true);
+      await new Promise((r) => setTimeout(r, 1200));
+    } finally {
+      b.disabled = false;
+      b.lastChild.textContent = rotulo;
+    }
+  }
+  // 2) reserva: WhatsApp com o link para a loja abrir no app
+  location.href = linkWhats(msg);
+}
+
+async function mensagemWhats() {
   let link = "";
   try { link = new URL("loja/#p=" + await codigoLink(pedido), location.href).href; } catch { /* navegador antigo: vai só o texto */ }
-  const msg = mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega }, link);
-  location.href = `https://wa.me/${cardapio.loja.whatsapp}?text=${encodeURIComponent(msg)}`;
+  return mensagemParaLoja(pedido, { nome: cardapio.loja.nome, taxaEntrega: cardapio.loja.taxaEntrega }, link);
 }
+
+const linkWhats = (msg) => `https://wa.me/${cardapio.loja.whatsapp}?text=${encodeURIComponent(msg)}`;
+
+function mostrarEnviado(msg, total) {
+  $("toast").hidden = true;
+  $("conteudo").hidden = true;
+  $("barraTotal").hidden = true;
+  $("enviadoTotal").textContent = brl(total);
+  $("enviadoWhats").href = linkWhats(msg);
+  const pix = cardapio.loja.pix;
+  if (pedido.pagamento === "pix" && pix) {
+    const codigo = gerarPix({ chave: pix.chave, nome: pix.nome, cidade: pix.cidade, valor: total });
+    $("enviadoPixCodigo").value = codigo;
+    $("enviadoPix").hidden = false;
+    $("btnCopiarPix").onclick = async () => {
+      try { await navigator.clipboard.writeText(codigo); toast("Código Pix copiado. Cole no app do seu banco."); }
+      catch { $("enviadoPixCodigo").select(); toast("Segure no código e copie.", true); }
+    };
+  }
+  $("enviado").hidden = false;
+  window.scrollTo({ top: 0 });
+}
+
+$("btnNovoPedido").addEventListener("click", () => location.reload());
 
 // ---------- início ----------
 async function iniciar() {

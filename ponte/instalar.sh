@@ -92,7 +92,7 @@ cat > "$AUTOSTART/sonhogelado-loja.desktop" <<EOF
 Type=Application
 Name=Sonho Gelado — Pedidos
 Comment=App de pedidos da loja
-Exec=$CHROME --app=$APP_URL
+Exec=$CHROME --autoplay-policy=no-user-gesture-required --app=$APP_URL
 X-GNOME-Autostart-Delay=8
 EOF
 cat > "$AUTOSTART/sonhogelado-atendimento.desktop" <<EOF

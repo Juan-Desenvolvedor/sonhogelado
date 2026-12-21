@@ -217,6 +217,9 @@ input:focus, textarea:focus { outline: none; border-color: var(--acai); backgrou
 .tag { font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--nevoa); color: var(--cinza); }
 .tag.ifood { background: #fdecee; color: #b4122b; }
 .tag.whatsapp { background: #e8f7ee; color: #157a3c; }
+.tag.site { background: var(--acai-suave); color: var(--acai); }
+.online-ok { color: var(--ok); font-weight: 600; }
+.online-erro { color: var(--erro); font-weight: 600; }
 .ped-info { color: var(--tinta); font-size: 15px; margin: 8px 0 0; }
 .ped-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .ped-acoes .btn svg { width: 18px; height: 18px; }
@@ -311,3 +314,11 @@ label.interruptor input:checked::after { transform: translateX(24px); }
 .ed-linha.comp { grid-template-columns: 1fr 36px; }
 #cardStatus.ok { color: var(--ok); font-weight: 600; }
 #cardStatus.erro { color: var(--erro); font-weight: 600; }
+
+/* confirmação de pedido online (cardápio) */
+.enviado { text-align: center; padding: 32px 0; }
+.enviado-titulo { display: block; font-size: 28px; font-weight: 800; letter-spacing: -.02em; color: var(--ok); margin: 0 0 8px; }
+.enviado p { color: var(--cinza); margin: 6px 0; }
+.enviado b { color: var(--tinta); }
+.enviado-pix { margin: 20px 0 8px; padding: 16px; border-radius: var(--r-campo); background: var(--acai-suave); text-align: left; }
+.enviado-pix input { font-size: 13px; }

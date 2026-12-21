@@ -22,7 +22,7 @@
   <header class="capa">
     <img src="icons/icon-512.png" alt="Logo da Sonho Gelado Açaiteria" class="capa-logo" width="96" height="96">
     <h1 id="nomeLoja">Sonho Gelado Açaí</h1>
-    <p>Monte seu açaí e envie o pedido pelo WhatsApp.</p>
+    <p>Monte seu açaí e faça seu pedido.</p>
     <p id="avisoLoja" class="capa-aviso" hidden></p>
   </header>
 
@@ -63,7 +63,7 @@
       <div class="bloco">
         <h2>Seus dados</h2>
         <label>Seu nome <input id="cliNome" autocomplete="name"></label>
-        <label>Seu WhatsApp <input id="cliTel" inputmode="tel" autocomplete="tel" placeholder="(32) 9 9999-9999"></label>
+        <label>Seu WhatsApp <input id="cliTel" inputmode="tel" autocomplete="tel" placeholder="(32) 9 9999-9999" required></label>
         <div class="segmento" id="tipoEntrega">
           <button type="button" data-v="entrega" class="sel">Entrega</button>
           <button type="button" data-v="retirada">Vou retirar</button>
@@ -93,6 +93,17 @@
         <label>Alguma observação? <input id="obsPedido" placeholder="Ex.: interfone quebrado, me ligue"></label>
       </div>
       <div class="espaco-barra"></div>
+    </section>
+    <section id="enviado" class="enviado" hidden aria-live="polite">
+      <h2 class="enviado-titulo">Pedido enviado ✔</h2>
+      <p>A loja já recebeu e está preparando. Total: <b id="enviadoTotal"></b>.</p>
+      <div id="enviadoPix" class="enviado-pix" hidden>
+        <p><b>Pague com Pix</b> copiando o código abaixo no app do seu banco:</p>
+        <input id="enviadoPixCodigo" readonly aria-label="Código Pix copia e cola">
+        <button type="button" id="btnCopiarPix" class="btn pri largo">Copiar código Pix</button>
+      </div>
+      <a id="enviadoWhats" class="btn whats largo" target="_blank" rel="noopener"><svg><use href="#i-whats"/></svg>Falar com a loja no WhatsApp</a>
+      <button type="button" id="btnNovoPedido" class="btn sec largo">Fazer outro pedido</button>
     </section>
   </main>
 

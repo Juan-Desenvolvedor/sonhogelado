@@ -19,6 +19,9 @@ def main():
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
         ctx.add_init_script("try { localStorage.setItem('sonhogelado.dispositivo', 'loja') } catch (e) {}")
+        # Sem nuvem neste teste: o SDK do Firebase falha e o cardápio cai para o WhatsApp
+        # (o fluxo online é coberto por tests/e2e_online.py).
+        ctx.route("https://www.gstatic.com/firebasejs/**", lambda r: r.abort())
         page = ctx.new_page()
         page.on("pageerror", lambda e: erros.append(str(e)))
         enviados = []
@@ -37,6 +40,7 @@ def main():
         page.click("#complementos >> text=Mel")
         assert "Adicionar" in page.inner_text("#barraQtd")
         page.fill("#cliNome", "Ana")
+        page.fill("#cliTel", "(32) 99999-1111")
         page.fill("#cliEnd", "Rua A, 1")
         page.click("#btnEnviar")
         page.wait_for_selector("#dlgPendente[open]")
@@ -44,7 +48,7 @@ def main():
         assert page.is_hidden("#pendSem"), "sem itens no pedido não pode enviar vazio"
         page.screenshot(path=f"{SAIDA}/c0-lembrete.png")
         page.click("#pendAdicionar")
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(1500)
         assert enviados and "1x Açaí 300 ml" in unquote(enviados[-1]), enviados
         enviados.clear()
         page.goto(BASE)
@@ -57,6 +61,7 @@ def main():
         page.click("#qtdMais")
         page.click("#btnAddItem")
         page.fill("#cliNome", "João Ação")
+        page.fill("#cliTel", "(32) 98888-2222")
         page.click("#btnEnviar")
         assert "endereço" in page.inner_text("#toast")
         page.fill("#cliEnd", "Rua São José, 12")
@@ -66,7 +71,7 @@ def main():
         assert page.inner_text("#barraValor") == "R$ 53,00"
         page.screenshot(path=f"{SAIDA}/c2-pedido.png", full_page=True)
         page.click("#btnEnviar")
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(1500)
         assert enviados, "não abriu o WhatsApp"
         url = enviados[0]
         assert url.startswith("https://wa.me/5532991158017?text="), url

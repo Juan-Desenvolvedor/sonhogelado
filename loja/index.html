@@ -212,6 +212,18 @@
         </details>
       </details>
 
+      <details class="grupo" open>
+        <summary>Pedidos online</summary>
+        <p id="onlineStatus" class="dica">Pedidos do cardápio chegam aqui na hora, com alarme e impressão.</p>
+        <div class="linha">
+          <button type="button" id="btnEntrarGoogle" class="btn pri">Entrar com a conta da loja</button>
+          <button type="button" id="btnSairGoogle" class="btn sec" hidden>Sair</button>
+        </div>
+        <label class="check"><input type="checkbox" id="cfgAutoImprimir"> Imprimir sozinho quando o pedido chegar</label>
+        <label class="check"><input type="checkbox" id="cfgAlarme"> Tocar alarme quando o pedido chegar</label>
+        <button type="button" id="btnTestarAlarme" class="btn sec largo">Testar alarme</button>
+      </details>
+
       <details class="grupo">
         <summary>Loja e Pix</summary>
         <label>Nome da loja <input id="cfgNome"></label>
