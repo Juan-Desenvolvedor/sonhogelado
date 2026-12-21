@@ -203,7 +203,7 @@ test("store: dados corrompidos voltam ao padrão sem quebrar", () => {
 });
 
 test("loja padrão vem com a chave Pix e taxa de R$ 7", () => {
-  assert.equal(LOJA_PADRAO.pixChave, "32988976551");
+  assert.equal(LOJA_PADRAO.pixChave, "32991158017");
   assert.equal(LOJA_PADRAO.taxaEntrega, 7);
 });
 

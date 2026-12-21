@@ -12,12 +12,12 @@ test("cardápio público sai do estado do app e é aceito pela página do client
   e.loja.aberto = false;
   e.loja.aviso = "Hoje até 22h";
   const c = montarCardapioPublico(e);
-  assert.equal(c.loja.whatsapp, "32988976551");
+  assert.equal(c.loja.whatsapp, "32991158017");
   assert.equal(c.loja.aberto, false);
   assert.equal(c.loja.aviso, "Hoje até 22h");
   assert.deepEqual(validarCardapioPublico(c), []);
   const lido = normalizarCardapioPublico(JSON.parse(JSON.stringify(c)));
-  assert.equal(lido.loja.whatsapp, "5532988976551");
+  assert.equal(lido.loja.whatsapp, "5532991158017");
   assert.equal(lido.loja.aberto, false);
   assert.equal(lido.tamanhos.length, 3);
 });

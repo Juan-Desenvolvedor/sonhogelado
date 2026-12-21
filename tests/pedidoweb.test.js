@@ -199,7 +199,7 @@ test("número do WhatsApp da loja", () => {
 
 test("cardapio.json do site é válido", () => {
   const c = normalizarCardapioPublico(JSON.parse(readFileSync(new URL("../cardapio.json", import.meta.url))));
-  assert.equal(c.loja.whatsapp, "5532988976551");
+  assert.equal(c.loja.whatsapp, "5532991158017");
   assert.equal(c.loja.taxaEntrega, 7);
   assert.ok(c.tamanhos.length >= 1 && c.tamanhos.every((t) => t.id && t.preco > 0));
   assert.throws(() => normalizarCardapioPublico({ tamanhos: [] }));
