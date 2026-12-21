@@ -10,7 +10,7 @@ export const FIREBASE_CONFIG = {
 };
 
 // Conta Google que pode ler os pedidos (precisa ser igual à das regras do Firestore).
-export const EMAIL_LOJA = "";
+export const EMAIL_LOJA = "acaimareques@gmail.com";
 
 // SDK do Firebase carregado sob demanda (ES modules do CDN oficial).
 export const SDK = "https://www.gstatic.com/firebasejs/10.12.2";

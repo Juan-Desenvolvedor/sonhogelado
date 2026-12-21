@@ -1,14 +1,14 @@
 rules_version = '2';
 // Regras do Firestore — Sonho Gelado Açaí
 // Cole no console: Firestore Database → Regras → Publicar.
-// Troque EMAIL_DA_LOJA@gmail.com pelo e-mail Google da loja (o mesmo de js/firebase-config.js).
+// Troque acaimareques@gmail.com pelo e-mail Google da loja (o mesmo de js/firebase-config.js).
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function ehLoja() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email == "EMAIL_DA_LOJA@gmail.com";
+        && request.auth.token.email == "acaimareques@gmail.com";
     }
 
     function pedidoValido(p) {
