@@ -34,7 +34,7 @@ export const LOJA_PADRAO = {
   telefone: "(32) 99115-8017",
   endereco: "",
   rodape: "Obrigado pela preferência! Volte sempre :)",
-  pixChave: "32991158017",
+  pixChave: "32998533361",
   pixNome: "Sonho Gelado Acai",
   taxaEntrega: 7,
   imprimirMontagem: true,
