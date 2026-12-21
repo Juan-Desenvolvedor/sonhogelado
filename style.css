@@ -322,3 +322,35 @@ label.interruptor input:checked::after { transform: translateX(24px); }
 .enviado b { color: var(--tinta); }
 .enviado-pix { margin: 20px 0 8px; padding: 16px; border-radius: var(--r-campo); background: var(--acai-suave); text-align: left; }
 .enviado-pix input { font-size: 13px; }
+
+/* ---------- tema escuro (app da loja) ----------
+   Fundo grafite com um toque de açaí; a cor de marca clareia para ler bem no escuro,
+   e os botões cheios usam um açaí médio para o texto branco continuar legível. */
+html.escuro {
+  --papel: #17121a;
+  --nevoa: #241d27;
+  --nevoa-2: #2f2733;
+  --linha: #332a37;
+  --tinta: #f3eef4;
+  --cinza: #a89dab;
+  --acai: #e290c6;
+  --acai-cheio: #9c2a74;
+  --acai-suave: #3a2134;
+  --ok: #4ade80;
+  --erro: #f87171;
+  color-scheme: dark;
+}
+html.escuro .topo { background: rgba(23,18,26,.94); }
+html.escuro .btn.pri,
+html.escuro .tam.sel { background: var(--acai-cheio); border-color: var(--acai-cheio); color: #fff; }
+html.escuro .tam.sel span, html.escuro .tam.sel small { color: rgba(255,255,255,.85); }
+html.escuro .aviso, html.escuro .dlg-aviso { background: #3b1d1d; }
+html.escuro input::placeholder, html.escuro textarea::placeholder { color: #7d727f; }
+html.escuro .segmento button.sel { box-shadow: 0 0 0 1px var(--linha); }
+html.escuro .tag.ifood { background: #3b1d22; color: #ff8a9b; }
+html.escuro .tag.whatsapp { background: #16301f; color: #6ee7a0; }
+html.escuro dialog { background: var(--nevoa); }
+html.escuro dialog::backdrop { background: rgba(0,0,0,.6); }
+html.escuro .toast { background: #f3eef4; color: #17121a; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+html.escuro .toast.erro { background: #b42318; color: #fff; }
+html.escuro .btn.whats { background: #15803d; }
