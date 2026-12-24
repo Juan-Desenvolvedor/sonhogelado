@@ -9,6 +9,30 @@ direto do celular Android. Não usa servidor, loja de apps nem dependências: é
 - **Cardápio para os clientes:** https://juan-desenvolvedor.github.io/sonhogelado/
 - **App da loja:** https://juan-desenvolvedor.github.io/sonhogelado/loja/
 
+## Demonstração
+
+<p align="center"><img src="docs/demo/demonstracao.gif" alt="Cliente montando o açaí no cardápio digital" width="300"></p>
+
+**[Vídeo de 1 minuto com narração (cliente → loja → impressora)](docs/demo/demonstracao.mp4)**
+
+| Cardápio | Complementos | Entrega e pagamento | Pix na hora |
+|---|---|---|---|
+| ![Cardápio](docs/demo/1-cardapio.jpg) | ![Complementos](docs/demo/2-complementos.jpg) | ![Entrega e pagamento](docs/demo/3-entrega-e-pagamento.jpg) | ![Pedido enviado com Pix](docs/demo/4-pedido-enviado-pix.jpg) |
+
+| O pedido chega na loja em tempo real | Comanda impressa sozinha |
+|---|---|
+| ![App da loja](docs/demo/5-loja-pedido-chegou.jpg) | <img src="docs/demo/6-comanda-impressa.png" alt="Comanda" width="220"> |
+
+A loja também edita o cardápio pelo app ([print](docs/demo/7-loja-edita-cardapio.jpg)).
+Telas geradas pela simulação abaixo, com cliente, telefone e chave Pix fictícios.
+
+### Simulação sem loja nem impressora
+
+- `python3 ferramentas/simular_demo.py`: sobe o site e a ponte USB, simula um pedido online completo
+  (Firebase falso de `tests/fakes`) e salva as telas em `docs/demo/_saida/`.
+- `python3 ferramentas/visualizar_comanda.py docs/demo/_saida/comanda.bin comanda`: transforma os bytes
+  ESC/POS enviados à impressora em imagem (uma por via), para conferir o layout sem papel.
+
 ## Funções
 
 - **Montar o açaí com toques:** tamanho, complementos grátis (com limite por copo), adicionais pagos, quantidade e observação.
