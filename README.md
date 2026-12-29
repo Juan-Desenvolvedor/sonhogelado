@@ -4,27 +4,17 @@
 
 PWA (app web instalável) para a **Sonho Gelado Açaí** (Juiz de Fora) registrar pedidos de delivery do
 WhatsApp e do iFood e imprimir comandas e recibos numa **impressora térmica 58 mm via Bluetooth**,
-direto do celular Android. Não usa servidor, loja de apps nem dependências: é HTML, CSS e JavaScript puro.
+direto do celular Android ou pelo USB do PC da loja. É HTML, CSS e JavaScript puro, sem loja de apps e sem
+servidor próprio: os pedidos online e o cardápio publicado passam pelo Firebase, do Google.
 
 - **Cardápio para os clientes:** https://juan-desenvolvedor.github.io/sonhogelado/
 - **App da loja:** https://juan-desenvolvedor.github.io/sonhogelado/loja/
 
 ## Demonstração
 
-<p align="center"><img src="docs/demo/demonstracao.gif" alt="Cliente montando o açaí no cardápio digital" width="300"></p>
+<p align="center"><a href="docs/demo/demonstracao.mp4"><img src="icons/link-whatsapp.jpg" alt="Assistir à demonstração do app" width="480"></a></p>
 
-**[Vídeo de 1 minuto com narração (cliente → loja → impressora)](docs/demo/demonstracao.mp4)**
-
-| Cardápio | Complementos | Entrega e pagamento | Pix na hora |
-|---|---|---|---|
-| ![Cardápio](docs/demo/1-cardapio.jpg) | ![Complementos](docs/demo/2-complementos.jpg) | ![Entrega e pagamento](docs/demo/3-entrega-e-pagamento.jpg) | ![Pedido enviado com Pix](docs/demo/4-pedido-enviado-pix.jpg) |
-
-| O pedido chega na loja em tempo real | Comanda impressa sozinha |
-|---|---|
-| ![App da loja](docs/demo/5-loja-pedido-chegou.jpg) | <img src="docs/demo/6-comanda-impressa.png" alt="Comanda" width="220"> |
-
-A loja também edita o cardápio pelo app ([print](docs/demo/7-loja-edita-cardapio.jpg)).
-Telas geradas pela simulação abaixo, com cliente, telefone e chave Pix fictícios.
+**[Vídeo de 24 segundos: do pedido do cliente à comanda impressa](docs/demo/demonstracao.mp4)**, com dados fictícios.
 
 ### Simulação sem loja nem impressora
 
@@ -45,19 +35,31 @@ Telas geradas pela simulação abaixo, com cliente, telefone e chave Pix fictíc
 - **Pedidos do dia:** reimpressão, cancelamento, total vendido por forma de pagamento e **fechamento do caixa impresso**.
 - **Ajustes:** dados da loja, chave Pix, taxa de entrega, logo, **cardápio editável** e backup/restauração em JSON.
 - **Impressora:** descoberta automática do Bluetooth, reconexão automática e testes de impressão.
-- Funciona offline depois da primeira abertura.
+- **App da loja offline:** depois da primeira abertura, registra e imprime pedidos sem internet. Os pedidos online precisam de conexão.
 
-## Cardápio digital (pedidos pelo WhatsApp)
+## Pedidos online em tempo real
 
 **Link para os clientes:** https://juan-desenvolvedor.github.io/sonhogelado/
 
-1. O cliente monta o açaí, informa os dados e toca em **Enviar pedido**.
-2. O WhatsApp abre com o pedido escrito (só texto, sem link) para o número da loja.
-3. A loja traz o pedido para o app de dois jeitos:
-   - segura a mensagem → **Compartilhar** → **Sonho Gelado** (Web Share Target do app instalado), ou
-   - copia a mensagem e usa **Colar pedido do WhatsApp**.
-4. O app lê a mensagem e **recalcula os preços pelo cardápio da loja** (o valor escrito na mensagem é ignorado).
-5. **Salvar e imprimir.**
+1. O cliente monta o açaí, informa os dados e toca em **Enviar pedido**. A tela mostra **Pedido enviado**.
+2. O pedido aparece no topo do app da loja na hora, com alarme que repete até alguém responder.
+3. **Aceitar e imprimir** recalcula os preços pelo cardápio da loja, salva, imprime e muda a tela do cliente para
+   **Pedido recebido**. Só então aparece o código Pix. **Recusar** não imprime e avisa o cliente.
+
+A faixa **Loja aberta / Loja fechada** no topo do app muda na hora o que o cliente vê. Usa Firebase (Firestore e login
+Google) e exige as regras de `firestore.rules` publicadas no console.
+
+### Se o Firebase falhar: pedido pelo WhatsApp
+
+O WhatsApp do cliente abre com o pedido escrito para o número da loja. A loja traz o pedido para o app de dois jeitos:
+
+- segura a mensagem → **Compartilhar** → **Sonho Gelado** (com o app instalado), ou
+- copia a mensagem e usa **Colar pedido do WhatsApp**.
+
+O leitor aguenta o que o WhatsApp faz com o texto (formatação removida, recuo perdido, mensagem encaminhada), e o
+valor escrito na mensagem é ignorado: os preços são sempre recalculados.
+
+## Cardápio e acesso
 
 **Editar o cardápio pelo app:** aba **Cardápio** → loja aberta/fechada, aviso, taxa, tamanhos, complementos e
 adicionais → **Salvar e publicar**. O cardápio vai para o Firebase (documento `publico/cardapio`), com a conta Google
@@ -67,10 +69,9 @@ publicadas no console do Firebase.
 
 **Cliente que toca no link da loja** vê só "Seu pedido já foi enviado ✔" e um botão para voltar ao cardápio: o app
 abre apenas no celular da loja, reconhecido automaticamente. Celular novo ou dados apagados: abrir
-`/loja/?ativar=loja` uma vez. Os dados nunca saem do celular da loja.
+`/loja/?ativar=loja` uma vez.
 
-Sem servidor. O leitor aguenta o que o WhatsApp faz com o texto (formatação removida, recuo perdido,
-mensagem encaminhada). O `cardapio.json` é só o cardápio inicial, usado enquanto nada foi publicado.
+O `cardapio.json` é só o cardápio inicial, usado enquanto nada foi publicado.
 
 ## PC da loja (impressora USB)
 
@@ -92,10 +93,16 @@ O app detecta a ponte sozinho e passa a imprimir pelo USB; no celular continua u
 
 1. Abra **/loja/** no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
 2. Toque em **🖨️ Conectar** (no topo) e escolha `BLUETOOTH PRINTER`.
-3. Em **Ajustes → Cardápio**, cadastre os tamanhos, complementos e adicionais.
-4. Faça um pedido de teste em **Ajustes → Impressora → Pedido de exemplo**.
+3. Em **Ajustes**, entre com a conta Google da loja para receber os pedidos online.
+4. Na aba **Cardápio**, confira tamanhos, complementos, frutas, caldas e adicionais.
+5. Faça um pedido de teste em **Ajustes → Impressora → Pedido de exemplo**.
 
-Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de vez em quando.
+## Onde ficam os dados
+
+- **No aparelho da loja:** histórico de pedidos, caixa e ajustes (localStorage). Use **Ajustes → Backup** de vez em quando.
+- **No Firebase:** cada pedido online, com nome, telefone, endereço e itens. Pelas regras, só a conta Google da loja lê.
+  O cardápio publicado e a resposta "recebido" ou "recusado" têm leitura pública, sem dados do cliente.
+- **No PC da loja:** backup diário dos pedidos em `~/Backups-Loja`, por 60 dias.
 
 ## Arquitetura
 
@@ -111,6 +118,11 @@ js/pedidoweb.js pedido do cliente: mensagem, leitura da mensagem, recálculo de 
 js/pedir.js    cardápio digital do cliente
 js/publicar.js cardápio publicado: comparação entre aparelhos e leitura pelo cliente
 js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
+js/nuvem.js    pedidos online e gravação do cardápio (Firebase)
+js/som.js      alarme de pedido novo
+js/visual.js   abertura e desenho dos tamanhos
+js/usb.js      impressão pela ponte USB do PC
+js/acesso.js   app da loja só abre no aparelho da loja
 js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão
 js/app.js      interface
 ```
@@ -120,13 +132,16 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 98 testes unitários (node --test)
+npm test                                   # 106 testes unitários (node --test)
 python3 -m unittest discover ponte          # 10 testes da ponte USB
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
 python3 tests/e2e_publicar.py              # publicar o cardápio -> cliente e outros aparelhos
-python3 tests/e2e_usb.py /tmp/lp0           # app imprimindo pela ponte USB real
+python3 tests/e2e_online.py                # pedido online: aceitar, recusar, loja aberta/fechada
+python3 tests/e2e_som.py                   # alarme de pedido novo
+python3 tests/e2e_atualizacao.py           # app da loja abre na versão nova
+python3 tests/e2e_usb.py /tmp/lp0           # app imprimindo pela ponte USB real (precisa da ponte ligada, como e2e_online)
 ```
 
 O CRC do Pix é validado contra o exemplo oficial do manual do BR Code do Banco Central.
@@ -142,11 +157,4 @@ USB + Bluetooth 3.0/4.0. Todo trabalho começa com `ESC @`, `FS .` (desliga o mo
 
 Fonte: Figtree (SIL Open Font License), embutida em `fonts/` para funcionar offline.
 
-Licença MIT.
-
-## Pedidos online em tempo real
-O cliente envia pelo cardápio e o pedido aparece no topo do app da loja na hora, com alarme que repete
-até alguém responder. **Aceitar e imprimir** imprime e muda a tela do cliente de "enviado" para "recebido"
-(só então aparece o código Pix); **Recusar** não imprime e avisa o cliente. A faixa **Loja aberta / Loja
-fechada** no topo muda na hora o que o cliente vê. A resposta ao cliente exige as regras de `firestore.rules`. Usa Firebase (Firestore + login Google, plano gratuito). Se a nuvem
-falhar, o pedido vai pelo WhatsApp como antes.
+© 2026 Juan Pablo Neves · JPN Tecnologia. Todos os direitos reservados.

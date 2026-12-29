@@ -30,7 +30,7 @@ def rotear(ctx):
     ctx.route("**/cardapio.json*", card)
     ctx.route("https://wa.me/**", lambda r: r.abort())
     ctx.route("**/js/pedido.js", lambda r: r.fulfill(status=200, content_type="text/javascript",
-        body=r.fetch().text().replace("(32) 99115-8017", "(32) 90000-0000").replace("32998533361", PIX_FALSO).replace("32991158017", FONE_FALSO)))
+        body=r.fetch().text().replace("(32) 98703-3610", "(32) 90000-0000").replace("64216395000147", PIX_FALSO).replace("32987033610", FONE_FALSO)))
 
 
 def shot(pg, nome, **kw):
