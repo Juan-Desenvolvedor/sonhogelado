@@ -1,4 +1,6 @@
-// visual.js — como os tamanhos do cardápio viram blocos e desenhos na tela (puro, sem DOM).
+// visual.js — como o cardápio vira abertura, blocos e desenhos na tela (puro, sem DOM).
+import { brl, EXTRAS, limiteExtra, contarExtra } from "./pedido.js";
+
 // Os nomes são livres (a loja edita), então nome desconhecido cai no desenho de copo.
 
 /** "Açaí 500 ml" → { prefixo: "Açaí ", rotulo: "500 ml", tipo: "copo", ml: 500 } */
@@ -46,3 +48,30 @@ export const contarEscolhidos = (n, max, feminino = false) => `${n} de ${max} es
 
 /** Três nomes curtos cabem numa linha só, até no celular pequeno. */
 export const cabemTres = (nomes) => nomes.length === 3 && nomes.every((n) => n.length <= 8);
+
+/** Frase da abertura: só promete o que vale para todos os tamanhos do cardápio. */
+export function fraseAbertura(cardapio) {
+  const { tamanhos } = cardapio;
+  const igual = (ler) => (tamanhos.length && tamanhos.every((t) => ler(t) === ler(tamanhos[0])) ? ler(tamanhos[0]) : 0);
+  const comp = cardapio.complementos.length ? igual((t) => t.gratis) : 0;
+  const partes = [
+    comp > 0 ? `${comp} ${comp === 1 ? "complemento" : "complementos"}` : "",
+    ...EXTRAS.map((x) => { const n = cardapio[x.campo].length ? igual((t) => limiteExtra(t, x)) : 0; return n > 0 ? contarExtra(x, n) : ""; }),
+  ].filter(Boolean);
+  if (!partes.length) return "Monte seu açaí e faça seu pedido.";
+  if (partes.length === 1) return `Já vem com ${partes[0]}.`;
+  return `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)} já ${comp > 0 ? "inclusos" : "inclusas"}.`;
+}
+
+/** Os três fatos da abertura: [rótulo, valor]. */
+export function fatosAbertura({ tamanhos, loja }) {
+  const taxa = Number(loja.taxaEntrega) || 0;
+  return [
+    ...(tamanhos.length ? [["a partir de", brl(Math.min(...tamanhos.map((t) => t.preco)))]] : []),
+    ["entrega", taxa ? brl(taxa) : "Grátis"],
+    ["retirar na loja", "Grátis"],
+  ];
+}
+
+/** O letreiro desenhado só serve para o nome da marca; outro nome aparece escrito. */
+export const usaLetreiro = (nome) => /^sonho gelado\b/i.test(String(nome || "").trim());

@@ -373,15 +373,25 @@ label.interruptor input:checked::after { transform: translateX(24px); }
 .visual .nota { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--cinza); }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.visual .capa {
-  max-width: none; padding: 24px 16px; background: var(--banana); color: var(--acai); text-align: left;
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 16px;
-  padding-inline: max(16px, calc((100% - 608px) / 2));
+.visual .capa { max-width: none; padding: 0; text-align: left; color: var(--acai); }
+.capa-arte {
+  display: grid; grid-template-columns: minmax(0, 1fr) 40%; gap: 0 12px; overflow: hidden;
+  padding: 24px max(16px, calc((100% - 608px) / 2)) 0; background: var(--banana) url("icons/manchas.svg") center / cover no-repeat;
 }
-.visual .capa-logo { width: 88px; height: 88px; }
-.visual .capa h1 { margin: 0; font-size: 30px; font-weight: 850; line-height: 1.05; overflow-wrap: anywhere; }
-.visual .capa p { margin-top: 6px; color: var(--acai); font-weight: 600; }
-.visual .capa .capa-aviso { grid-column: 1 / -1; margin-top: 16px; background: var(--acai); color: #fff; }
+.visual .capa h1 { grid-column: 1 / -1; margin: 0; font-size: 34px; font-weight: 850; line-height: 1.05; overflow-wrap: anywhere; }
+.visual .capa h1 img { display: block; width: 100%; height: auto; }
+.visual .capa p { color: var(--acai); }
+.capa-fala { align-self: center; padding: 14px 0 22px; }
+.visual #capaFrase { font-size: 19px; font-weight: 750; line-height: 1.2; text-wrap: balance; }
+.capa-tigela { width: 100%; height: auto; align-self: end; margin: 12px 0 -9%; }
+.visual .capa .capa-aviso { grid-column: 1 / -1; position: relative; margin: 0 0 16px; background: var(--acai); color: #fff; }
+.capa-fatos { list-style: none; max-width: 640px; margin: 0 auto; padding: 14px 16px 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.capa-fatos li { display: flex; flex-direction: column; font-size: 14px; line-height: 1.25; color: var(--cinza); }
+.capa-fatos li + li { padding-left: 12px; border-left: 1px solid var(--linha); }
+.capa-fatos b { font-size: 19px; font-weight: 800; letter-spacing: -.01em; color: var(--tinta); }
+/* pedido já enviado: a abertura encolhe para a resposta da loja aparecer primeiro */
+.capa:has(~ main #enviado:not([hidden])) :is(.capa-fala, .capa-tigela, .capa-fatos) { display: none; }
+.capa:has(~ main #enviado:not([hidden])) .capa-arte { padding-bottom: 20px; }
 
 .visual .grade-tam { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .visual .tam {
