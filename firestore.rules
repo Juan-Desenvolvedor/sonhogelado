@@ -43,6 +43,16 @@ service cloud.firestore {
       allow create, update: if ehLoja() && cardapioValido(request.resource.data);
     }
 
+    // resposta da loja a cada pedido, sem nenhum dado do cliente: quem fez o pedido sabe o
+    // código dele e acompanha ("get"); ninguém consegue listar; só a loja escreve
+    match /situacao/{id} {
+      allow get: if true;
+      allow create, update: if ehLoja()
+        && request.resource.data.keys().hasOnly(["status", "em"])
+        && request.resource.data.status in ["recebido", "recusado"]
+        && request.resource.data.em == request.time;
+    }
+
     match /{documento=**} {
       allow read, write: if false;
     }

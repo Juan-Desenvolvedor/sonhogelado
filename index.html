@@ -22,6 +22,7 @@
   <header class="capa">
     <img src="icons/icon-512.png" alt="Logo da Sonho Gelado Açaiteria" class="capa-logo" width="96" height="96">
     <h1 id="nomeLoja">Sonho Gelado Açaí</h1>
+    <p id="estadoLoja" class="estado-loja" hidden></p>
     <p>Monte seu açaí e faça seu pedido.</p>
     <p id="avisoLoja" class="capa-aviso" hidden></p>
   </header>
@@ -103,8 +104,10 @@
       <div class="espaco-barra"></div>
     </section>
     <section id="enviado" class="enviado" hidden aria-live="polite">
-      <h2 class="enviado-titulo">Pedido enviado ✔</h2>
-      <p>A loja já recebeu e está preparando. Total: <b id="enviadoTotal"></b>.</p>
+      <h2 id="enviadoTitulo" class="enviado-titulo">Pedido enviado</h2>
+      <p id="enviadoTexto"></p>
+      <p>Total: <b id="enviadoTotal"></b></p>
+      <p id="enviadoEsperaPix" hidden>O código Pix aparece aqui quando a loja confirmar.</p>
       <div id="enviadoPix" class="enviado-pix" hidden>
         <p><b>Pague com Pix</b> copiando o código abaixo no app do seu banco:</p>
         <input id="enviadoPixCodigo" readonly aria-label="Código Pix copia e cola">
