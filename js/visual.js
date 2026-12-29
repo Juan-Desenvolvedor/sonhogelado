@@ -39,5 +39,10 @@ export function complementosIguais(tamanhos) {
   return tamanhos.length > 1 && tamanhos.every((t) => t.gratis === n) ? n : null;
 }
 
+export const resumoComplementos = (n) => (n == null ? "" : `Todos com ${n} ${n === 1 ? "complemento" : "complementos"}`);
+
+/** Contador: "2 de 3 escolhidos". Frutas e caldas usam o feminino. */
+export const contarEscolhidos = (n, max, feminino = false) => `${n} de ${max} escolhid${feminino ? "a" : "o"}${max === 1 ? "" : "s"}`;
+
 /** Três nomes curtos cabem numa linha só, até no celular pequeno. */
 export const cabemTres = (nomes) => nomes.length === 3 && nomes.every((n) => n.length <= 8);

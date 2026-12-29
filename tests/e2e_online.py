@@ -72,7 +72,7 @@ def main():
         assert loja.locator("#limFrutas input").nth(2).input_value() == "2"
         loja.click(".abas >> text=Novo pedido")
         loja.click("#tamanhos >> text=Açaí 700 ml")
-        assert loja.inner_text("#contFrutas") == "0/2" and loja.inner_text("#contCaldas") == "0/1"
+        assert loja.inner_text("#contFrutas") == "0 de 2 escolhidas" and loja.inner_text("#contCaldas") == "0 de 1 escolhida"
         loja.click(".abas >> text=Pedidos")
 
         # --- cliente faz o pedido no cardápio (com preço adulterado no navegador dele) ---

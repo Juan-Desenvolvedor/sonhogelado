@@ -22,7 +22,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/publicar.js`: cardápio publicado (puro): montar, validar, comparar aparelhos (`decidirSincronia`) e ler por REST. A gravação fica em `nuvem.js`.
 - `js/acesso.js`: portão do app da loja (só o aparelho da loja; recuperação por /loja/?ativar=loja). Não protege segredo: os dados já ficam só no aparelho.
 - `js/modelos.js`: páginas de teste da impressora.
-- `js/visual.js`: como o nome livre do tamanho vira bloco e desenho (puro). O novo visual fica em `.visual` no fim do `style.css`; hoje só o cardápio do cliente usa.
+- `js/visual.js`: como o nome livre do tamanho vira bloco e desenho (puro). O novo visual fica em `.visual` no fim do `style.css` (cliente e loja; `.loja` ajusta o app da loja).
 - `js/app.js`: só a ligação com a interface.
 
 ## Regras da impressora

@@ -1,7 +1,7 @@
 // Blocos de tamanho do cardápio do cliente.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lerTamanho, alturaCopo, colunas, complementosIguais, cabemTres } from "../js/visual.js";
+import { lerTamanho, alturaCopo, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres } from "../js/visual.js";
 
 const REAIS = ["Açaí 200 ml", "Açaí 300 ml", "Açaí 330 ml", "Açai 400 ml", "Açaí 500 ml", "Açaí 700 ml",
   "Marmita 750 ml", "Pote de 1 litro", "Combo 2 copos de 330 ml"];
@@ -42,4 +42,12 @@ test("três opções curtas ficam numa linha só", () => {
   assert.equal(cabemTres(["Morango", "Banana", "Uva"]), true);
   assert.equal(cabemTres(["Morango", "Banana", "Frutas vermelhas"]), false);
   assert.equal(cabemTres(["Morango", "Uva"]), false);
+});
+
+test("textos do contador e do resumo", () => {
+  assert.equal(contarEscolhidos(2, 3), "2 de 3 escolhidos");
+  assert.equal(contarEscolhidos(0, 1, true), "0 de 1 escolhida");
+  assert.equal(contarEscolhidos(1, 2, true), "1 de 2 escolhidas");
+  assert.equal(resumoComplementos(3), "Todos com 3 complementos");
+  assert.equal(resumoComplementos(null), "");
 });
