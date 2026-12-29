@@ -5,7 +5,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 
 ## Comandos
 - Testes: `npm test` (node --test, Node 20+) e `python3 -m unittest discover ponte`
-- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py`, `python3 tests/e2e_cardapio.py` e `python3 tests/e2e_publicar.py` (Playwright)
+- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py`, `python3 tests/e2e_cardapio.py`, `python3 tests/e2e_publicar.py` e `python3 tests/e2e_som.py` (Playwright)
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
@@ -21,6 +21,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/pedidoweb.js`: mensagem do cliente + link curto #p= (base62, deflate, CRC16) e leitura dela; preços sempre recalculados.
 - `js/publicar.js`: cardápio publicado (puro): montar, validar, comparar aparelhos (`decidirSincronia`) e ler por REST. A gravação fica em `nuvem.js`.
 - `js/acesso.js`: portão do app da loja (só o aparelho da loja; recuperação por /loja/?ativar=loja). Não protege segredo: os dados já ficam só no aparelho.
+- `js/som.js`: alarme de pedido novo. O navegador bloqueia som até o primeiro toque; a faixa `#btnSom` avisa.
 - `js/modelos.js`: páginas de teste da impressora.
 - `js/visual.js`: frase e fatos da abertura, e como o nome livre do tamanho vira bloco e desenho (puro). Prévia do link: `og:image` em `index.html` com endereço completo; se o site mudar de endereço, atualizar. O novo visual fica em `.visual` no fim do `style.css` (cliente e loja; `.loja` ajusta o app da loja).
 - `js/app.js`: só a ligação com a interface.
