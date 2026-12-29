@@ -85,7 +85,8 @@ def main():
         cli.click("#complementos >> text=Granola")
         cli.click("#frutas >> text=Uva")
         cli.click("#frutas >> text=Morango")
-        assert "até 1 fruta grátis" in cli.inner_text("#toast"), cli.inner_text("#toast")
+        assert cli.locator("#frutas .sel").all_inner_texts() == ["Morango"], "com limite de 1, tocar em outra troca"
+        cli.click("#frutas >> text=Uva")
         cli.click("#caldas >> text=Chocolate")
         cli.click("#adicionais >> text=Nutella")
         cli.locator("#complementos").scroll_into_view_if_needed()
