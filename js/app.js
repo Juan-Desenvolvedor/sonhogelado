@@ -8,6 +8,7 @@ import {
   viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
+import { prepararSom, tocarBipes, liberado } from "./som.js";
 import { lerTamanho, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres } from "./visual.js";
 import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
 import { decodificar, reprecificar, lerMensagem, lerCodigoLink, acharCodigoLink, sanitizarPedidoCliente } from "./pedidoweb.js";
@@ -1090,27 +1091,34 @@ function cfgOnline() {
 }
 function salvarCfgOnline(c) { try { localStorage.setItem(CHAVE_ONLINE, JSON.stringify(c)); } catch { /* sem storage */ } }
 
-let audio;
+/** Toca o alarme, se estiver ligado. Bloqueado pelo navegador: a faixa vermelha avisa. */
 function tocarAlarme() {
-  if (!cfgOnline().alarme) return;
-  try {
-    audio ||= new (window.AudioContext || window.webkitAudioContext)();
-    audio.resume?.();
-    const t0 = audio.currentTime;
-    [0, 0.35, 0.7].forEach((d, i) => {
-      const o = audio.createOscillator();
-      const g = audio.createGain();
-      o.type = "square";
-      o.frequency.value = i === 2 ? 1320 : 880;
-      g.gain.setValueAtTime(0.0001, t0 + d);
-      g.gain.exponentialRampToValueAtTime(0.25, t0 + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.28);
-      o.connect(g).connect(audio.destination);
-      o.start(t0 + d);
-      o.stop(t0 + d + 0.3);
-    });
-  } catch { /* sem áudio */ }
+  if (cfgOnline().alarme) tocarBipes().then(mostrarSom);
 }
+
+/** Sem som ninguém percebe o pedido, e nada imprime sem o aceite: avisa enquanto não puder tocar. */
+function mostrarSom() {
+  const ligado = cfgOnline().alarme;
+  $("btnSom").hidden = !usuarioLoja || (ligado && liberado());
+  $("txtSom").textContent = ligado ? "Som bloqueado" : "Alarme desligado";
+}
+
+/** O navegador liberou o som: se há pedido esperando, toca já. */
+function somMudou() {
+  mostrarSom();
+  if (liberado() && pendentes.size) tocarAlarme();
+}
+
+async function testarAlarme() {
+  toast(await tocarBipes() ? "Tocando. Se não ouviu, aumente o volume do aparelho." : "O navegador bloqueou o som. Toque de novo.", !liberado());
+  mostrarSom();
+}
+
+$("btnSom").addEventListener("click", () => {
+  salvarCfgOnline({ ...cfgOnline(), alarme: true });
+  $("cfgAlarme").checked = true;
+  testarAlarme();
+});
 
 function statusOnline(texto, classe = "") {
   $("onlineStatus").textContent = texto;
@@ -1123,6 +1131,7 @@ let filaImpressao = Promise.resolve();
 const pendentes = new Map(); // id → pedido esperando a loja aceitar
 const respondendo = new Set();
 let repetirAlarme = null;
+const TITULO = document.title;
 
 /** Recalcula com o preço que os clientes veem, mesmo que este aparelho tenha mudança não publicada. */
 function calcularOnline(cru) {
@@ -1156,6 +1165,7 @@ function saiuPedidoOnline(id) {
 function renderChegando() {
   const n = pendentes.size;
   $("chegando").hidden = n === 0;
+  document.title = n ? `(${n}) Pedido novo` : TITULO; // aparece na barra do PC com o app minimizado
   $("chegandoTitulo").textContent = n === 1 ? "Pedido novo" : `${n} pedidos novos`;
   if (n && !repetirAlarme) repetirAlarme = setInterval(tocarAlarme, 15000);
   if (!n) { clearInterval(repetirAlarme); repetirAlarme = null; }
@@ -1258,6 +1268,7 @@ async function iniciarOnline() {
       pendentes.clear();
       renderChegando();
       mostrarAberta();
+      mostrarSom();
       $("btnSairGoogle").hidden = !u;
       $("btnEntrarGoogle").hidden = !!u;
       if (!u) { statusOnline("Desconectado. Toque em Entrar com a conta da loja para receber pedidos online.", "online-erro"); return; }
@@ -1284,11 +1295,9 @@ $("btnEntrarGoogle").addEventListener("click", async () => {
 });
 $("btnSairGoogle").addEventListener("click", () => sair().catch(() => {}));
 $("cfgAutoImprimir").addEventListener("change", (e) => { salvarCfgOnline({ ...cfgOnline(), auto: e.target.checked }); renderChegando(); });
-$("cfgAlarme").addEventListener("change", (e) => salvarCfgOnline({ ...cfgOnline(), alarme: e.target.checked }));
-$("btnTestarAlarme").addEventListener("click", () => { audio?.resume?.(); const c = cfgOnline(); salvarCfgOnline({ ...c, alarme: true }); tocarAlarme(); salvarCfgOnline(c); });
-// qualquer toque libera o áudio (o Chrome bloqueia som antes da primeira interação)
-document.addEventListener("pointerdown", () => audio?.resume?.(), { passive: true });
+$("cfgAlarme").addEventListener("change", (e) => { salvarCfgOnline({ ...cfgOnline(), alarme: e.target.checked }); mostrarSom(); });
+$("btnTestarAlarme").addEventListener("click", testarAlarme);
 
-if (ehLoja) iniciarOnline();
+if (ehLoja) { prepararSom(somMudou); iniciarOnline(); }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
