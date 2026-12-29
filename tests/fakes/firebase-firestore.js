@@ -8,6 +8,8 @@ const resolver = (v) => (v && v.__ts ? Date.now() : v);
 const ouvintes = new Set();
 function avisarLocal() { ouvintes.forEach((f) => f()); }
 canal.onmessage = () => avisarLocal();
+// o aviso do canal pode chegar antes de a gravação aparecer nesta página; o evento storage vem depois dela
+window.addEventListener("storage", (e) => { if (e.key === "fake.fs") avisarLocal(); });
 
 export function getFirestore() { return {}; }
 export function collection(_db, nome) { return { nome }; }

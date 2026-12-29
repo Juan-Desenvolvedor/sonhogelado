@@ -16,6 +16,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/usb.js` + `ponte/ponte_impressora.py`: transporte USB no PC da loja via ponte local 127.0.0.1:9101 (mesma interface do BLE). `ponte/instalar.sh` instala serviço systemd de usuário, grupo lp, Chrome e autostart.
 - `js/pix.js`: BR Code Pix (puro, testado contra o exemplo do Bacen).
 - `js/pedido.js`: regras do pedido, vias de impressão, WhatsApp, fechamento (puro).
+- Frutas e caldas grátis (`EXTRAS` em `pedido.js`): listas próprias, fora dos complementos, com limite por tamanho (1 se faltar).
 - `js/store.js`: localStorage + backup; `normalizar()` valida tudo que entra.
 - `js/pedidoweb.js`: mensagem do cliente + link curto #p= (base62, deflate, CRC16) e leitura dela; preços sempre recalculados.
 - `js/publicar.js`: cardápio publicado (puro): montar, validar, comparar aparelhos (`decidirSincronia`) e ler por REST. A gravação fica em `nuvem.js`.

@@ -1,6 +1,7 @@
 // publicar.js — cardápio publicado: o que vai para o cliente e como os aparelhos da loja se
 // mantêm iguais (puro, sem DOM). A gravação no Firebase fica em nuvem.js.
-import { normalizarCardapioPublico } from "./pedidoweb.js";
+import { normalizarCardapioPublico, semAcento } from "./pedidoweb.js";
+import { EXTRAS, limiteExtra } from "./pedido.js";
 
 const CHAVE_BASE = "sonhogelado.publicado";
 
@@ -16,10 +17,21 @@ export function montarCardapioPublico(estado) {
       aviso: loja.aviso || "",
       pix: loja.pixChave ? { chave: loja.pixChave, nome: loja.pixNome || loja.nome, cidade: loja.cidade || "" } : undefined,
     },
-    tamanhos: cardapio.tamanhos.map(({ id, nome, preco, gratis }) => ({ id, nome, preco: Number(preco) || 0, gratis: Number(gratis) || 0 })),
+    tamanhos: cardapio.tamanhos.map((t) => ({
+      id: t.id, nome: t.nome, preco: Number(t.preco) || 0, gratis: Number(t.gratis) || 0,
+      ...Object.fromEntries(EXTRAS.map((x) => [x.limite, limiteExtra(t, x)])),
+    })),
     complementos: [...cardapio.complementos],
+    frutas: [...(cardapio.frutas || [])],
+    caldas: [...(cardapio.caldas || [])],
     adicionais: cardapio.adicionais.map(({ nome, preco }) => ({ nome, preco: Number(preco) || 0 })),
   };
+}
+
+/** Quem passa uma fruta ou calda para a área nova não precisa apagar dos complementos. */
+export function tirarRepetidos(cardapio) {
+  const extras = new Set(EXTRAS.flatMap((x) => cardapio[x.campo] || []).map(semAcento));
+  return { ...cardapio, complementos: cardapio.complementos.filter((c) => !extras.has(semAcento(c))) };
 }
 
 /** Problemas que impedem publicar (lista vazia = ok). */
@@ -62,12 +74,13 @@ export function aplicarPublicado({ loja, cardapio }, publicado) {
       whatsappPedidos: whatsapp.replace(/^55(?=\d{10,11}$)/, ""),
       ...(pix ? { pixChave: pix.chave, pixNome: pix.nome, cidade: pix.cidade } : { pixChave: "" }),
     },
-    cardapio: { ...cardapio, tamanhos: c.tamanhos, complementos: c.complementos, adicionais: c.adicionais },
+    cardapio: { ...cardapio, tamanhos: c.tamanhos, complementos: c.complementos, frutas: c.frutas, caldas: c.caldas, adicionais: c.adicionais },
   };
 }
 
 export function lerBase(storage = globalThis.localStorage) {
-  try { return storage.getItem(CHAVE_BASE); } catch { return null; }
+  // refaz a assinatura: a base pode ter sido guardada por uma versão com menos campos
+  try { return assinatura(JSON.parse(storage.getItem(CHAVE_BASE))); } catch { return null; }
 }
 export function salvarBase(publicado, storage = globalThis.localStorage) {
   try { storage.setItem(CHAVE_BASE, assinatura(publicado)); } catch { /* sem storage */ }

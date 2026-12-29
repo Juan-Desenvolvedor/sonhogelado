@@ -3,7 +3,7 @@
 // a loja. O app da loja lê essa mensagem (compartilhar/colar) com `lerMensagem` e RECALCULA
 // os preços pelo próprio cardápio: o que vem do cliente nunca define o valor cobrado.
 // `codificar`/`decodificar` ficam para links #importar antigos.
-import { brl, subtotalItem, calcularTotais, PAGAMENTOS } from "./pedido.js";
+import { brl, subtotalItem, calcularTotais, PAGAMENTOS, EXTRAS, limiteExtra, contarExtra, extrasDoItem } from "./pedido.js";
 import { crc16 } from "./pix.js";
 
 const VERSAO = 1;
@@ -25,6 +25,7 @@ function deBase64Url(s) {
 }
 
 const txt = (v, max = MAX_TEXTO) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const nomes = (v) => (Array.isArray(v) ? v : []).slice(0, 20).map((x) => txt(x, 60)).filter(Boolean);
 const numero = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 /** Pedido do cliente → texto curto para ir no link. */
@@ -39,6 +40,7 @@ export function codificar(p) {
     i: p.itens.map((i) => ({
       t: i.tamanhoId, n: i.nome, p: i.preco, q: i.qtd,
       c: i.complementos, a: i.adicionais.map((a) => [a.nome, a.preco]), o: i.obs || "",
+      ...(i.frutas?.length ? { f: i.frutas } : {}), ...(i.caldas?.length ? { k: i.caldas } : {}),
     })),
   };
   return paraBase64Url(JSON.stringify(dados));
@@ -65,7 +67,7 @@ export function decodificar(codigo) {
     itens: d.i.slice(0, MAX_ITENS).map((i) => ({
       tamanhoId: txt(i.t, 40), nome: txt(i.n, 80), preco: numero(i.p),
       qtd: Math.min(50, Math.max(1, Math.round(numero(i.q)) || 1)),
-      complementos: (Array.isArray(i.c) ? i.c : []).slice(0, 20).map((x) => txt(x, 60)).filter(Boolean),
+      complementos: nomes(i.c), frutas: nomes(i.f), caldas: nomes(i.k),
       adicionais: (Array.isArray(i.a) ? i.a : []).slice(0, 20)
         .map((a) => ({ nome: txt(Array.isArray(a) ? a[0] : "", 60), preco: numero(Array.isArray(a) ? a[1] : 0) }))
         .filter((a) => a.nome),
@@ -94,6 +96,10 @@ export function reprecificar(cru, cardapio) {
       if (tam.gratis >= 0 && i.complementos.length > tam.gratis) {
         avisos.push(`${tam.nome}: o cliente escolheu ${i.complementos.length} complementos (o copo leva ${tam.gratis}).`);
       }
+      for (const x of EXTRAS) {
+        const n = (i[x.campo] || []).length;
+        if (n > limiteExtra(tam, x)) avisos.push(`${tam.nome}: o cliente escolheu ${contarExtra(x, n)} (o copo leva ${limiteExtra(tam, x)}).`);
+      }
     } else {
       avisos.push(`"${i.nome}" não está no cardápio. Confira o preço${i.preco != null ? ` (${brl(i.preco)})` : ""}.`);
       preco = numero(i.preco);
@@ -111,6 +117,10 @@ export function reprecificar(cru, cardapio) {
     });
     const faltando = i.complementos.filter((c) => !cardapio.complementos.some((x) => semAcento(x) === semAcento(c)));
     if (faltando.length) avisos.push(`Complemento fora do cardápio: ${faltando.join(", ")}.`);
+    for (const x of EXTRAS) {
+      const fora = (i[x.campo] || []).filter((c) => !(cardapio[x.campo] || []).some((y) => semAcento(y) === semAcento(c)));
+      if (fora.length) avisos.push(`${x.um[0].toUpperCase() + x.um.slice(1)} fora do cardápio: ${fora.join(", ")}.`);
+    }
     return { ...i, nome, preco, adicionais };
   });
   return { pedido: { ...cru, itens }, avisos: [...new Set(avisos)] };
@@ -137,6 +147,7 @@ export function mensagemParaLoja(p, loja, linkLoja = "") {
   for (const i of p.itens) {
     l.push(`• ${i.qtd}x ${i.nome} — ${brl(subtotalItem(i))}`);
     if (i.complementos.length) l.push(`   Complementos: ${i.complementos.join(", ")}`);
+    for (const x of extrasDoItem(i)) l.push(`   ${x.titulo}: ${x.nomes.join(", ")}`);
     if (i.adicionais.length) l.push(`   Adicionais: ${i.adicionais.map((a) => a.nome).join(", ")}`);
     if (i.obs) l.push(`   Obs. do copo: ${i.obs}`);
   }
@@ -156,7 +167,7 @@ function limparLinha(s) {
   return s.replace(/[*_~`‎‏]/g, "").replace(/\s+/g, " ").trim();
 }
 
-const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /**
  * Lê de volta a mensagem do cardápio digital (colada ou compartilhada do WhatsApp).
@@ -181,11 +192,15 @@ export function lerMensagem(texto) {
     if (item && !/^(taxa|total)/i.test(item[2])) {
       atual = {
         tamanhoId: "", nome: item[2].trim(), preco: null, qtd: Math.min(50, Math.max(1, Number(item[1]))),
-        complementos: [], adicionais: [], obs: "",
+        complementos: [], frutas: [], caldas: [], adicionais: [], obs: "",
       };
       p.itens.push(atual);
     } else if ((v = campo(linha, "complementos")) !== null && atual) {
       atual.complementos = v.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20);
+    } else if ((v = campo(linha, "frutas")) !== null && atual) {
+      atual.frutas = nomes(v.split(","));
+    } else if ((v = campo(linha, "caldas")) !== null && atual) {
+      atual.caldas = nomes(v.split(","));
     } else if ((v = campo(linha, "adicionais")) !== null && atual) {
       atual.adicionais = v.split(",").map((x) => ({ nome: x.trim(), preco: null })).filter((a) => a.nome).slice(0, 20);
     } else if ((v = campo(linha, "obs\\.? do copo")) !== null && atual) {
@@ -234,8 +249,11 @@ export function normalizarCardapioPublico(c) {
     },
     tamanhos: c.tamanhos.map((t) => ({
       id: txt(t.id, 40), nome: txt(t.nome, 60), preco: numero(t.preco), gratis: Math.max(0, Math.round(numero(t.gratis))),
+      ...Object.fromEntries(EXTRAS.map((x) => [x.limite, Math.max(0, Math.round(numero(limiteExtra(t, x))))])),
     })).filter((t) => t.id && t.nome),
     complementos: (c.complementos || []).map((x) => txt(x, 60)).filter(Boolean),
+    frutas: nomes(c.frutas),
+    caldas: nomes(c.caldas),
     adicionais: (c.adicionais || []).map((a) => ({ nome: txt(a.nome, 60), preco: numero(a.preco) })).filter((a) => a.nome),
   };
 }
@@ -314,7 +332,7 @@ function paraBase64UrlDeTexto(t) { return paraBase64Url(t); }
 
 /**
  * Valida e limita um pedido vindo da nuvem (Firestore), no formato completo
- * (cliente{...}, itens[{tamanhoId, nome, preco, qtd, complementos, adicionais[{nome, preco}], obs}]).
+ * (cliente{...}, itens[{tamanhoId, nome, preco, qtd, complementos, frutas, caldas, adicionais[{nome, preco}], obs}]).
  * Mesmo cuidado do link: nada do cliente é confiável; os preços são refeitos por `reprecificar`.
  */
 export function sanitizarPedidoCliente(d) {
@@ -335,7 +353,7 @@ export function sanitizarPedidoCliente(d) {
     itens: d.itens.slice(0, MAX_ITENS).filter((i) => i && typeof i === "object").map((i) => ({
       tamanhoId: txt(i.tamanhoId, 40), nome: txt(i.nome, 80), preco: numero(i.preco),
       qtd: Math.min(50, Math.max(1, Math.round(numero(i.qtd)) || 1)),
-      complementos: (Array.isArray(i.complementos) ? i.complementos : []).slice(0, 20).map((x) => txt(x, 60)).filter(Boolean),
+      complementos: nomes(i.complementos), frutas: nomes(i.frutas), caldas: nomes(i.caldas),
       adicionais: (Array.isArray(i.adicionais) ? i.adicionais : []).slice(0, 20)
         .map((a) => ({ nome: txt(a?.nome, 60), preco: numero(a?.preco) }))
         .filter((a) => a.nome),

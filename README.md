@@ -35,7 +35,7 @@ Telas geradas pela simulação abaixo, com cliente, telefone e chave Pix fictíc
 
 ## Funções
 
-- **Montar o açaí com toques:** tamanho, complementos grátis (com limite por copo), adicionais pagos, quantidade e observação.
+- **Montar o açaí com toques:** tamanho, complementos, frutas e caldas grátis (cada um com seu limite por copo), adicionais pagos, quantidade e observação.
 - **Pedido completo:** cliente, telefone, entrega ou retirada, bairro, taxa de entrega, Pix, dinheiro com troco ou cartão.
 - **Duas vias impressas:**
   - *Montagem (cozinha):* letras grandes, só o que precisa para montar o copo, sem preços.
@@ -120,7 +120,7 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 87 testes unitários (node --test)
+npm test                                   # 98 testes unitários (node --test)
 python3 -m unittest discover ponte          # 10 testes da ponte USB
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)

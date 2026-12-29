@@ -1,5 +1,5 @@
 // pedir.js — cardápio digital do cliente: monta o pedido e envia pelo WhatsApp da loja.
-import { brl, subtotalItem, calcularTotais, validarItem } from "./pedido.js";
+import { brl, subtotalItem, calcularTotais, validarItem, EXTRAS, limiteExtra, contarExtra, extrasDoItem } from "./pedido.js";
 import { mensagemParaLoja, codigoLink, reprecificar } from "./pedidoweb.js";
 import { nuvemConfigurada, enviarPedidoOnline, ouvirSituacao } from "./nuvem.js";
 import { FIREBASE_CONFIG } from "./firebase-config.js";
@@ -10,7 +10,8 @@ const $ = (id) => document.getElementById(id);
 let cardapio;
 let enviando = false;
 const pedido = { origem: "whatsapp", entrega: true, pagamento: "pix", itens: [], cliente: {} };
-let item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+const itemVazio = () => ({ tamanhoId: null, complementos: [], frutas: [], caldas: [], adicionais: [], qtd: 1 });
+let item = itemVazio();
 
 function h(tag, props = {}, ...filhos) {
   const e = document.createElement(tag);
@@ -55,11 +56,39 @@ function segmento(id, aoMudar) {
 // ---------- montagem do copo ----------
 const tamanho = () => cardapio.tamanhos.find((t) => t.id === item.tamanhoId);
 
+/** Num copo que leva menos, tira as frutas e caldas que passaram do limite. */
+function cortarExtras(tam) {
+  for (const x of EXTRAS) item[x.campo] = item[x.campo].slice(0, tam ? limiteExtra(tam, x) : 0);
+}
+
+function renderExtras(x) {
+  const tam = tamanho();
+  const max = tam ? limiteExtra(tam, x) : Infinity;
+  const escolhidos = item[x.campo];
+  $("bloco" + x.titulo).hidden = !cardapio[x.campo].length || max === 0;
+  const cont = $("cont" + x.titulo);
+  cont.textContent = tam ? `${escolhidos.length}/${max}` : "";
+  cont.classList.toggle("cheio", escolhidos.length >= max);
+  $(x.campo).replaceChildren(...cardapio[x.campo].map((nome) => {
+    const sel = escolhidos.includes(nome);
+    return h("button", {
+      type: "button", class: "chip" + (sel ? " sel" : ""), ariaPressed: String(sel),
+      onclick: () => {
+        if (sel) item[x.campo] = escolhidos.filter((n) => n !== nome);
+        else if (!tam) return toast("Escolha o tamanho primeiro.", true);
+        else if (escolhidos.length >= max) return toast(`Esse copo leva até ${contarExtra(x, max)} grátis.`, true);
+        else escolhidos.push(nome);
+        renderMontagem();
+      },
+    }, nome);
+  }));
+}
+
 function renderMontagem() {
   const tam = tamanho();
   $("tamanhos").replaceChildren(...cardapio.tamanhos.map((t) => h("button", {
     type: "button", class: "tam" + (t.id === item.tamanhoId ? " sel" : ""),
-    onclick: () => { item.tamanhoId = t.id; item.complementos = item.complementos.slice(0, t.gratis); renderMontagem(); },
+    onclick: () => { item.tamanhoId = t.id; item.complementos = item.complementos.slice(0, t.gratis); cortarExtras(t); renderMontagem(); },
   }, h("b", {}, t.nome), h("span", {}, brl(t.preco)), h("small", {}, `${t.gratis} complementos`))));
 
   const limite = tam ? tam.gratis : Infinity;
@@ -79,6 +108,8 @@ function renderMontagem() {
       },
     }, c);
   }));
+
+  EXTRAS.forEach(renderExtras);
 
   $("adicionais").replaceChildren(...cardapio.adicionais.map((a) => {
     const sel = item.adicionais.some((x) => x.nome === a.nome);
@@ -107,12 +138,12 @@ function adicionarItem() {
   const tam = tamanho();
   const novo = {
     tamanhoId: tam?.id, nome: tam?.nome, preco: tam?.preco, qtd: item.qtd,
-    complementos: [...item.complementos], adicionais: [...item.adicionais], obs: $("obsItem").value.trim(),
+    complementos: [...item.complementos], frutas: [...item.frutas], caldas: [...item.caldas], adicionais: [...item.adicionais], obs: $("obsItem").value.trim(),
   };
   const erros = validarItem(novo, tam);
   if (erros.length) { toast(erros[0], true); return false; }
   pedido.itens.push(novo);
-  item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+  item = itemVazio();
   $("obsItem").value = "";
   renderMontagem();
   atualizar();
@@ -130,7 +161,7 @@ const emMontagem = () => !!tamanho();
 
 function descreverMontagem() {
   const tam = tamanho();
-  const partes = [...item.complementos, ...item.adicionais.map((a) => a.nome)];
+  const partes = [...item.complementos, ...item.frutas, ...item.caldas, ...item.adicionais.map((a) => a.nome)];
   return `${item.qtd}x ${tam.nome}` + (partes.length ? ` com ${partes.join(", ")}` : "");
 }
 
@@ -158,6 +189,7 @@ function atualizar() {
     h("div", { class: "info" },
       h("b", {}, `${i.qtd}x ${i.nome}`),
       i.complementos.length ? h("small", {}, i.complementos.join(", ")) : null,
+      extrasDoItem(i).map((x) => h("small", {}, `${x.titulo}: ${x.nomes.join(", ")}`)),
       i.adicionais.length ? h("small", {}, "+ " + i.adicionais.map((a) => a.nome).join(", ")) : null,
       i.obs ? h("small", {}, "Obs: " + i.obs) : null,
     ),
@@ -197,7 +229,7 @@ $("pendAdicionar").addEventListener("click", () => {
 });
 $("pendSem").addEventListener("click", () => {
   $("dlgPendente").close();
-  item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+  item = itemVazio();
   renderMontagem();
   enviar();
 });
@@ -375,6 +407,8 @@ async function conferirCardapio(limite = 20000) {
   cardapio = novo;
   if (!tamanho()) item.tamanhoId = null;
   item.complementos = item.complementos.filter((c) => novo.complementos.includes(c)).slice(0, tamanho()?.gratis ?? 0);
+  for (const x of EXTRAS) item[x.campo] = item[x.campo].filter((n) => novo[x.campo].includes(n));
+  cortarExtras(tamanho());
   item.adicionais = novo.adicionais.filter((a) => item.adicionais.some((x) => x.nome === a.nome)).map((a) => ({ ...a }));
   const tinhaItens = pedido.itens.length > 0;
   pedido.itens = reprecificar(pedido, novo).pedido.itens;

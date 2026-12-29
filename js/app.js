@@ -4,7 +4,7 @@ import { Impressora, mensagemErro } from "./ble.js";
 import { ImpressoraUSB, detectarPonte } from "./usb.js";
 import { testeAcentos, testeRegua } from "./modelos.js";
 import {
-  ORIGENS, PAGAMENTOS, brl, subtotalItem, calcularTotais, validarItem, validarPedido,
+  ORIGENS, PAGAMENTOS, EXTRAS, limiteExtra, contarExtra, extrasDoItem, brl, subtotalItem, calcularTotais, validarItem, validarPedido,
   viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
@@ -16,7 +16,7 @@ import {
 } from "./nuvem.js";
 import {
   montarCardapioPublico, validarCardapioPublico, assinatura, decidirSincronia, aplicarPublicado,
-  lerBase, salvarBase,
+  lerBase, salvarBase, tirarRepetidos,
 } from "./publicar.js";
 
 const $ = (id) => document.getElementById(id);
@@ -259,7 +259,7 @@ function pedidoVazio() {
   return { origem: "whatsapp", entrega: true, pagamento: "pix", itens: [] };
 }
 function itemVazio() {
-  return { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
+  return { tamanhoId: null, complementos: [], frutas: [], caldas: [], adicionais: [], qtd: 1 };
 }
 
 const setOrigem = segmento("origem", (v) => { novo.origem = v; atualizarFormulario(); });
@@ -268,6 +268,29 @@ const setPagamento = segmento("pagamento", (v) => { novo.pagamento = v; atualiza
 
 function tamanhoAtual() {
   return cardapio().tamanhos.find((t) => t.id === itemAtual.tamanhoId);
+}
+
+function renderExtras(x) {
+  const tam = tamanhoAtual();
+  const lista = cardapio()[x.campo];
+  const max = tam ? limiteExtra(tam, x) : Infinity;
+  const escolhidos = itemAtual[x.campo];
+  $("bloco" + x.titulo).hidden = !lista.length || max === 0;
+  const cont = $("cont" + x.titulo);
+  cont.textContent = tam ? `${escolhidos.length}/${max}` : "";
+  cont.classList.toggle("cheio", escolhidos.length >= max);
+  $(x.campo).replaceChildren(...lista.map((nome) => {
+    const sel = escolhidos.includes(nome);
+    return h("button", {
+      type: "button", class: "chip" + (sel ? " sel" : ""),
+      onclick: () => {
+        if (sel) itemAtual[x.campo] = escolhidos.filter((n) => n !== nome);
+        else if (escolhidos.length >= max) { toast(`Esse copo leva até ${contarExtra(x, max)} grátis.`, true); return; }
+        else escolhidos.push(nome);
+        renderMontagem();
+      },
+    }, nome);
+  }));
 }
 
 function renderMontagem() {
@@ -279,6 +302,7 @@ function renderMontagem() {
         itemAtual.tamanhoId = t.id;
         // se trocar para um copo menor, corta os complementos que passaram do limite
         if (t.gratis >= 0) itemAtual.complementos = itemAtual.complementos.slice(0, t.gratis);
+        for (const x of EXTRAS) itemAtual[x.campo] = itemAtual[x.campo].slice(0, limiteExtra(t, x));
         renderMontagem();
       },
     }, h("b", {}, t.nome), h("span", {}, brl(num(t.preco))), h("small", {}, `${t.gratis} complementos`)),
@@ -302,6 +326,8 @@ function renderMontagem() {
       },
     }, c);
   }));
+
+  EXTRAS.forEach(renderExtras);
 
   $("adicionais").replaceChildren(...cardapio().adicionais.map((a) => {
     const sel = itemAtual.adicionais.some((x) => x.nome === a.nome);
@@ -332,7 +358,7 @@ function adicionarItemAtual() {
   const tam = tamanhoAtual();
   const item = {
     tamanhoId: itemAtual.tamanhoId, nome: tam?.nome || "", preco: num(tam?.preco),
-    complementos: [...itemAtual.complementos], adicionais: [...itemAtual.adicionais],
+    complementos: [...itemAtual.complementos], frutas: [...itemAtual.frutas], caldas: [...itemAtual.caldas], adicionais: [...itemAtual.adicionais],
     qtd: itemAtual.qtd, obs: $("obsItem").value.trim(),
   };
   const erros = validarItem(item, tam);
@@ -353,6 +379,7 @@ function renderCarrinho() {
     h("div", { class: "info" },
       h("b", {}, `${i.qtd}x ${i.nome}`),
       i.complementos.length ? h("small", {}, i.complementos.join(", ")) : null,
+      extrasDoItem(i).map((x) => h("small", {}, `${x.titulo}: ${x.nomes.join(", ")}`)),
       i.adicionais.length ? h("small", {}, "+ " + i.adicionais.map((a) => a.nome).join(", ")) : null,
       i.obs ? h("small", {}, "Obs: " + i.obs) : null,
     ),
@@ -621,7 +648,7 @@ function desenharEditor() {
   $("edTamanhos").replaceChildren(
     h("div", { class: "ed-linha ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {}, "Grátis"), h("span", {})),
     ...c.tamanhos.map((t, i) => h("div", { class: "ed-linha" },
-      inp({ value: t.nome, ariaLabel: "Nome do tamanho", oninput: (e) => { t.nome = e.target.value; } }),
+      inp({ value: t.nome, ariaLabel: "Nome do tamanho", oninput: (e) => { t.nome = e.target.value; EXTRAS.forEach(desenharLimites); } }),
       inp({ value: t.preco, type: "number", inputMode: "decimal", step: "0.5", min: "0", ariaLabel: "Preço", oninput: (e) => { t.preco = num(e.target.value); } }),
       inp({ value: t.gratis, type: "number", inputMode: "numeric", min: "0", ariaLabel: "Complementos grátis", oninput: (e) => { t.gratis = Math.max(0, Math.round(num(e.target.value))); } }),
       remover(c.tamanhos, i, "tamanho"),
@@ -631,6 +658,14 @@ function desenharEditor() {
     inp({ value: nome, ariaLabel: "Complemento", oninput: (e) => { c.complementos[i] = e.target.value; } }),
     remover(c.complementos, i, "complemento"),
   )));
+  for (const x of EXTRAS) {
+    const lista = c[x.campo];
+    $("ed" + x.titulo).replaceChildren(...lista.map((nome, i) => h("div", { class: "ed-linha comp" },
+      inp({ value: nome, ariaLabel: x.titulo + " grátis", oninput: (e) => { lista[i] = e.target.value; } }),
+      remover(lista, i, x.um),
+    )));
+    desenharLimites(x);
+  }
   $("edAdicionais").replaceChildren(
     h("div", { class: "ed-linha adic ed-cab" }, h("span", {}, "Nome"), h("span", {}, "Preço"), h("span", {})),
     ...c.adicionais.map((a, i) => h("div", { class: "ed-linha adic" },
@@ -641,9 +676,24 @@ function desenharEditor() {
   );
 }
 
+/** Quantas frutas ou caldas cada tamanho leva (só aparece quando a lista tem itens). */
+function desenharLimites(x) {
+  const c = rascunho.cardapio;
+  $("lim" + x.titulo).replaceChildren(...(c[x.campo].length ? [
+    h("div", { class: "ed-linha lim ed-cab" }, h("span", {}, "Tamanho"), h("span", {}, "Grátis")),
+    ...c.tamanhos.map((t) => h("div", { class: "ed-linha lim" },
+      h("span", {}, t.nome),
+      h("input", {
+        value: limiteExtra(t, x), type: "number", inputMode: "numeric", min: "0", ariaLabel: `${x.titulo} grátis em ${t.nome}`,
+        oninput: (e) => { t[x.limite] = Math.max(0, Math.round(num(e.target.value))); marcar(); },
+      }),
+    )),
+  ] : []));
+}
+
 function focarUltimo(id) {
   const campos = $(id).querySelectorAll("input");
-  campos[id === "edComplementos" ? campos.length - 1 : campos.length - (id === "edTamanhos" ? 3 : 2)]?.focus();
+  campos[["edComplementos", "edFrutas", "edCaldas"].includes(id) ? campos.length - 1 : campos.length - (id === "edTamanhos" ? 3 : 2)]?.focus();
 }
 
 $("addTamanho").addEventListener("click", () => {
@@ -654,6 +704,12 @@ $("addComplemento").addEventListener("click", () => {
   rascunho.cardapio.complementos.push("");
   marcar(); desenharEditor(); focarUltimo("edComplementos");
 });
+for (const x of EXTRAS) {
+  $("add" + x.titulo.slice(0, -1)).addEventListener("click", () => {
+    rascunho.cardapio[x.campo].push("");
+    marcar(); desenharEditor(); focarUltimo("ed" + x.titulo);
+  });
+}
 $("addAdicional").addEventListener("click", () => {
   rascunho.cardapio.adicionais.push({ nome: "", preco: 0 });
   marcar(); desenharEditor(); focarUltimo("edAdicionais");
@@ -672,11 +728,14 @@ function statusCardapio(msg, tipo = "") {
 
 $("btnSalvarCardapio").addEventListener("click", async () => {
   const c = rascunho.cardapio;
-  const limpo = {
+  const nomesLimpos = (lista) => [...new Set(lista.map((x) => x.trim()).filter(Boolean))];
+  const limpo = tirarRepetidos({
     tamanhos: c.tamanhos.filter((t) => t.nome.trim()).map((t) => ({ ...t, nome: t.nome.trim() })),
-    complementos: [...new Set(c.complementos.map((x) => x.trim()).filter(Boolean))],
+    complementos: nomesLimpos(c.complementos),
+    frutas: nomesLimpos(c.frutas),
+    caldas: nomesLimpos(c.caldas),
     adicionais: c.adicionais.filter((a) => a.nome.trim()).map((a) => ({ nome: a.nome.trim(), preco: num(a.preco) })),
-  };
+  });
   const novaLoja = {
     ...loja(),
     aberto: $("cfgAberto").checked,
@@ -1103,7 +1162,7 @@ function renderChegando() {
         h("span", { class: "tag" }, p.entrega ? "Entrega" : "Retirada"),
       ),
       ...p.itens.map((i) => h("p", { class: "ped-info" }, h("b", {}, `${i.qtd}x ${i.nome}`),
-        [...i.complementos, ...i.adicionais.map((a) => "+ " + a.nome)].map((x, k) => (k ? ", " : ": ") + x).join(""),
+        [...i.complementos, ...extrasDoItem(i).map((x) => `${x.titulo}: ${x.nomes.join(", ")}`), ...i.adicionais.map((a) => "+ " + a.nome)].map((x, k) => (k ? ", " : ": ") + x).join(""),
         i.obs ? ` (${i.obs})` : "")),
       p.entrega ? h("p", { class: "ped-info" }, [c.endereco, c.bairro, c.referencia].filter(Boolean).join(", ")) : null,
       p.obs ? h("p", { class: "ped-info" }, "Obs: " + p.obs) : null,

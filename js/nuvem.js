@@ -48,7 +48,8 @@ export function dadosPublicos(p) {
     },
     itens: p.itens.map((i) => ({
       tamanhoId: i.tamanhoId || "", nome: i.nome, preco: Number(i.preco) || 0, qtd: i.qtd,
-      complementos: [...i.complementos], adicionais: i.adicionais.map((a) => ({ nome: a.nome, preco: Number(a.preco) || 0 })),
+      complementos: [...i.complementos], frutas: [...(i.frutas || [])], caldas: [...(i.caldas || [])],
+      adicionais: i.adicionais.map((a) => ({ nome: a.nome, preco: Number(a.preco) || 0 })),
       obs: i.obs || "",
     })),
   };
