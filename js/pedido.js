@@ -18,6 +18,8 @@ export const CARDAPIO_EXEMPLO = {
     "Granola", "Leite em pó", "Leite condensado", "Banana", "Morango", "Paçoca",
     "Amendoim", "Confete", "Chocoball", "Sucrilhos", "Mel", "Cobertura de chocolate",
   ],
+  frutas: [],
+  caldas: [],
   adicionais: [
     { nome: "Nutella", preco: 5 },
     { nome: "Leite Ninho extra", preco: 3 },
@@ -26,6 +28,18 @@ export const CARDAPIO_EXEMPLO = {
     { nome: "Morango extra", preco: 3 },
   ],
 };
+
+/** Áreas grátis fora dos complementos. Cada tamanho tem o limite dela; sem limite definido, vale 1. */
+export const EXTRAS = [
+  { campo: "frutas", limite: "gratisFrutas", titulo: "Frutas", um: "fruta" },
+  { campo: "caldas", limite: "gratisCaldas", titulo: "Caldas", um: "calda" },
+];
+export const limiteExtra = (tamanho, extra) => tamanho?.[extra.limite] ?? 1;
+export const contarExtra = (extra, n) => `${n} ${n === 1 ? extra.um : extra.campo}`;
+/** Só as áreas com algo escolhido: [{ titulo, um, nomes }]. Aceita itens antigos, sem os campos. */
+export const extrasDoItem = (item) => EXTRAS
+  .map((x) => ({ titulo: x.titulo, um: x.um, nomes: item[x.campo] || [] }))
+  .filter((x) => x.nomes.length);
 
 export const LOJA_PADRAO = {
   nome: "Sonho Gelado Açaí",
@@ -70,6 +84,12 @@ export function validarItem(item, tamanho) {
   else if (tamanho.gratis >= 0 && item.complementos.length > tamanho.gratis) {
     erros.push(`${tamanho.nome} permite até ${tamanho.gratis} complementos grátis.`);
   }
+  if (tamanho) {
+    for (const x of EXTRAS) {
+      const max = limiteExtra(tamanho, x);
+      if ((item[x.campo] || []).length > max) erros.push(`${tamanho.nome} permite até ${contarExtra(x, max)} grátis.`);
+    }
+  }
   if (!(item.qtd >= 1)) erros.push("Quantidade inválida.");
   return erros;
 }
@@ -109,6 +129,7 @@ export function viaMontagem(p) {
   for (const item of p.itens) {
     pr.bold(true).size(1, 2).paragraph(`${item.qtd}x ${item.nome}`).size(1, 1).bold(false);
     for (const c of item.complementos) pr.paragraph("  + " + c);
+    for (const x of extrasDoItem(item)) pr.paragraph(`  + ${x.titulo}: ${x.nomes.join(", ")}`);
     for (const a of item.adicionais) pr.bold(true).paragraph("  ++ " + a.nome).bold(false);
     if (item.obs) pr.paragraph("  OBS: " + item.obs);
     pr.separator();
@@ -153,6 +174,7 @@ export function viaEntrega(p, loja, logo) {
     // preço do copo sozinho; cada adicional vem na linha dele (a soma bate com o subtotal)
     pr.bold(true).line(linhaDupla(`${item.qtd}x ${item.nome}`, brl(item.preco * item.qtd))).bold(false);
     if (item.complementos.length) pr.paragraph("  " + item.complementos.join(", "));
+    for (const x of extrasDoItem(item)) pr.paragraph(`  ${x.titulo}: ${x.nomes.join(", ")}`);
     for (const a of item.adicionais) pr.line(linhaDupla("  + " + a.nome, brl(a.preco * item.qtd)));
     if (item.obs) pr.paragraph("  Obs: " + item.obs);
   }
@@ -196,6 +218,7 @@ export function mensagemWhatsApp(p, loja) {
   for (const i of p.itens) {
     l.push(`• ${i.qtd}x ${i.nome} — ${brl(subtotalItem(i))}`);
     if (i.complementos.length) l.push(`   ${i.complementos.join(", ")}`);
+    for (const x of extrasDoItem(i)) l.push(`   ${x.titulo}: ${x.nomes.join(", ")}`);
     for (const a of i.adicionais) l.push(`   + ${a.nome}`);
   }
   l.push("");
