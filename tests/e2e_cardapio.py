@@ -79,7 +79,7 @@ def main():
         page.wait_for_timeout(1500)
         assert enviados, "não abriu o WhatsApp"
         url = enviados[0]
-        assert url.startswith("https://wa.me/5532991158017?text="), url
+        assert url.startswith("https://wa.me/5532987033610?text="), url
         msg = unquote(url.split("text=", 1)[1])
         assert "*Nome:* João Ação" in msg and "*Total: R$ 53,00*" in msg, msg
         link = re.search(r"Pedido para a loja: (http\S+)$", msg).group(1)

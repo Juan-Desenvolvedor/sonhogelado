@@ -142,7 +142,7 @@ def main():
         assert "Pedido recebido ✔" in cli.inner_text("#enviado")
         assert cli.is_visible("#enviadoPix")
         assert "br.gov.bcb.pix" in cli.input_value("#enviadoPixCodigo")
-        assert "+5532998533361" in cli.input_value("#enviadoPixCodigo")
+        assert "64216395000147" in cli.input_value("#enviadoPixCodigo")
         cli.screenshot(path="/tmp/e2e/o3-recebido.png")
         for _ in range(60):
             dados = open(DISP, "rb").read()
@@ -231,7 +231,7 @@ def main():
         cli.fill("#cliEnd", "Rua B, 2")
         cli.click("#btnEnviar")
         cli.wait_for_timeout(2500)
-        assert enviados and enviados[-1].startswith("https://wa.me/5532991158017"), enviados
+        assert enviados and enviados[-1].startswith("https://wa.me/5532987033610"), enviados
         b.close()
 
     if erros:

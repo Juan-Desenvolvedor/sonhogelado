@@ -45,17 +45,17 @@ export const LOJA_PADRAO = {
   nome: "Sonho Gelado Açaí",
   subtitulo: "Açaiteria",
   cidade: "Juiz de Fora",
-  telefone: "(32) 99115-8017",
+  telefone: "(32) 98703-3610",
   endereco: "",
   rodape: "Obrigado pela preferência! Volte sempre :)",
-  pixChave: "32998533361",
+  pixChave: "64216395000147",
   pixNome: "Sonho Gelado Acai",
   taxaEntrega: 7,
   imprimirMontagem: true,
   imprimirLogo: true,
   aberto: true,
   aviso: "",
-  whatsappPedidos: "32991158017",
+  whatsappPedidos: "32987033610",
 };
 
 export const brl = (v) => "R$ " + (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");
