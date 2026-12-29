@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#f6cb23">
   <title>Sonho Gelado Açaí — Faça seu pedido</title>
   <meta name="description" content="Monte seu açaí e peça pelo WhatsApp da Sonho Gelado Açaí, em Juiz de Fora.">
   <meta property="og:title" content="Sonho Gelado Açaí — Faça seu pedido">
@@ -13,17 +13,19 @@
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="cliente">
+<body class="cliente visual">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-whats" viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/></symbol>
   </svg>
 
   <header class="capa">
-    <img src="icons/icon-512.png" alt="Logo da Sonho Gelado Açaiteria" class="capa-logo" width="96" height="96">
-    <h1 id="nomeLoja">Sonho Gelado Açaí</h1>
-    <p id="estadoLoja" class="estado-loja" hidden></p>
-    <p>Monte seu açaí e faça seu pedido.</p>
+    <img src="icons/icon-512.png" alt="Logo da Sonho Gelado Açaiteria" class="capa-logo" width="88" height="88">
+    <div>
+      <h1 id="nomeLoja">Sonho Gelado Açaí</h1>
+      <p>Monte seu açaí e faça seu pedido.</p>
+      <p id="estadoLoja" class="estado-loja" hidden></p>
+    </div>
     <p id="avisoLoja" class="capa-aviso" hidden></p>
   </header>
 
@@ -33,7 +35,7 @@
 
     <section id="conteudo" class="tela ativa" hidden aria-label="Pedido">
       <div class="bloco">
-        <h2>Tamanho</h2>
+        <h2>Tamanho <span id="infoTam" class="nota"></span></h2>
         <div id="tamanhos" class="grade-tam"></div>
       </div>
       <div class="bloco">
@@ -49,7 +51,7 @@
         <div id="caldas" class="chips"></div>
       </div>
       <div class="bloco">
-        <h2>Adicionais</h2>
+        <h2>Adicionais <span class="nota">Pagos à parte</span></h2>
         <div id="adicionais" class="chips"></div>
       </div>
       <div class="bloco">
@@ -59,7 +61,7 @@
             <span id="qtd">1</span>
             <button type="button" id="qtdMais" aria-label="Aumentar">+</button>
           </div>
-          <input id="obsItem" placeholder="Observação (ex.: sem banana)" class="flex1" aria-label="Observação do copo">
+          <input id="obsItem" placeholder="Ex.: sem banana" class="flex1" aria-label="Observação do copo">
         </div>
         <button type="button" id="btnAddItem" class="btn sec largo" disabled>Escolha o tamanho</button>
       </div>
@@ -74,8 +76,8 @@
         <label>Seu nome <input id="cliNome" autocomplete="name"></label>
         <label>Seu WhatsApp <input id="cliTel" inputmode="tel" autocomplete="tel" placeholder="(32) 9 9999-9999" required></label>
         <div class="segmento" id="tipoEntrega">
-          <button type="button" data-v="entrega" class="sel">Entrega</button>
-          <button type="button" data-v="retirada">Vou retirar</button>
+          <button type="button" data-v="entrega" class="sel" aria-pressed="true">Entrega</button>
+          <button type="button" data-v="retirada" aria-pressed="false">Vou retirar</button>
         </div>
         <div id="camposEndereco">
           <label>Endereço <input id="cliEnd" autocomplete="street-address" placeholder="Rua, número, complemento"></label>
@@ -88,9 +90,9 @@
       <div class="bloco">
         <h2>Pagamento</h2>
         <div class="segmento" id="pagamento">
-          <button type="button" data-v="pix" class="sel">Pix</button>
-          <button type="button" data-v="dinheiro">Dinheiro</button>
-          <button type="button" data-v="cartao">Cartão</button>
+          <button type="button" data-v="pix" class="sel" aria-pressed="true">Pix</button>
+          <button type="button" data-v="dinheiro" aria-pressed="false">Dinheiro</button>
+          <button type="button" data-v="cartao" aria-pressed="false">Cartão</button>
         </div>
         <label id="campoTroco" hidden>Troco para quanto? (R$)
           <input id="trocoPara" type="number" inputmode="decimal" min="0" placeholder="Deixe vazio se não precisar">
@@ -123,7 +125,7 @@
       <strong id="barraValor">R$ 0,00</strong>
       <small id="barraQtd">Nenhum item</small>
     </div>
-    <button type="button" id="btnEnviar" class="btn whats"><svg><use href="#i-whats"/></svg>Enviar pedido</button>
+    <button type="button" id="btnEnviar" class="btn pri">Enviar pedido</button>
   </div>
 
   <dialog id="dlgPendente">

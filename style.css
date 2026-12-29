@@ -365,3 +365,96 @@ html.suave dialog { background: var(--papel); }
 .enviado[data-situacao="enviado"] .enviado-titulo, .enviado[data-situacao="demorou"] .enviado-titulo,
 .enviado[data-situacao="semResposta"] .enviado-titulo { color: var(--tinta); }
 .enviado[data-situacao="recusado"] .enviado-titulo { color: var(--erro); }
+
+/* ---------- novo visual ----------
+   Fundo claro, sombra leve só no que é clicável. Roxo = escolhido e ação final;
+   amarelo da logo = adicionar. Vale para a página com class="visual" (hoje, o cardápio do cliente). */
+.visual {
+  --fundo: #faf8fb;
+  --linha: #ddd5e0;
+  --cinza: #665c69;
+  --acai-suave: #f6eaf2;
+  --banana: #f6cb23;
+  --sombra: 0 1px 2px rgba(34,22,31,.12), 0 2px 6px rgba(34,22,31,.07);
+  background: var(--fundo);
+}
+.visual main { max-width: 640px; }
+.visual .bloco { padding: 16px 0; border-bottom: 0; }
+.visual h2 { font-size: 20px; line-height: 1.2; }
+.visual .bloco > h2 { justify-content: space-between; align-items: center; min-height: 34px; }
+.visual .nota { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--cinza); }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.visual .capa {
+  max-width: none; padding: 24px 16px; background: var(--banana); color: var(--acai); text-align: left;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 16px;
+  padding-inline: max(16px, calc((100% - 608px) / 2));
+}
+.visual .capa-logo { width: 88px; height: 88px; }
+.visual .capa h1 { margin: 0; font-size: 30px; font-weight: 850; line-height: 1.05; overflow-wrap: anywhere; }
+.visual .capa p { margin-top: 6px; color: var(--acai); font-weight: 600; }
+.visual .capa .capa-aviso { grid-column: 1 / -1; margin-top: 16px; background: var(--acai); color: #fff; }
+
+.visual .grade-tam { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.visual .tam {
+  grid-column: span 2; min-height: 132px; padding: 12px; gap: 6px; justify-content: flex-end;
+  border-radius: 16px; box-shadow: var(--sombra);
+}
+.visual .tam.col3 { grid-column: span 3; }
+.visual .tam.col6 { grid-column: span 6; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 84px; }
+.visual .tam svg { width: auto; height: 64px; stroke: none; align-self: center; flex: none; }
+.visual .tam .vaso { fill: var(--acai); }
+.visual .tam .tampa { fill: var(--banana); }
+.visual .tam b { font-weight: 600; color: var(--cinza); overflow-wrap: anywhere; }
+.visual .tam.col6 b { flex: 1; text-wrap: balance; }
+.visual .tam b small { display: block; margin-top: 2px; font-weight: 500; }
+.visual .tam strong { font-size: 21px; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: var(--acai); white-space: nowrap; }
+.visual .tam strong small { font-size: 14px; font-weight: 650; color: inherit; }
+.visual .tam.sel :is(b, b small, strong) { color: #fff; }
+.visual .tam.sel .vaso { fill: #fff; }
+
+.visual .contador { flex: none; padding: 6px 12px; border-radius: 999px; background: var(--acai-suave); color: var(--acai); font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.visual .contador:empty { display: none; }
+.visual .contador.cheio { background: var(--acai); color: #fff; }
+
+.visual .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.visual .chips.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.visual #adicionais { grid-template-columns: 1fr; }
+.visual .chip {
+  min-height: 50px; padding: 8px 10px; gap: 9px; border-color: var(--linha); border-radius: 12px;
+  background: var(--papel); box-shadow: var(--sombra); font-weight: 600; line-height: 1.2; text-align: left; overflow-wrap: anywhere;
+}
+.visual .chip::before {
+  content: ""; flex: none; width: 22px; height: 22px; border: 2px solid #8f8393; border-radius: 7px; background: var(--papel); box-shadow: none;
+}
+@media (max-width: 400px) { .visual .tres .chip { padding: 6px; gap: 5px; font-size: 14px; } .visual .tres .chip::before { width: 20px; height: 20px; } }
+.visual .chip.sel { background: var(--acai-suave); border-color: var(--acai); font-weight: 700; }
+.visual .chip.sel::before {
+  border-color: var(--acai);
+  background: var(--acai) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 15px no-repeat;
+}
+.visual h2:has(.cheio) + .chips .chip:not(.sel) { color: var(--cinza); }
+.visual .chip small { margin-left: auto; white-space: nowrap; font-size: 15px; color: inherit; }
+
+.visual .segmento { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 0; background: none; }
+.visual .segmento button { min-height: 50px; border: 1.5px solid var(--linha); border-radius: 12px; background: var(--papel); color: var(--tinta); box-shadow: var(--sombra); }
+.visual .segmento button.sel { background: var(--acai); border-color: var(--acai); color: #fff; box-shadow: var(--sombra); }
+.visual .stepper { border: 1.5px solid var(--linha); border-radius: 12px; background: var(--papel); box-shadow: var(--sombra); }
+.visual label { font-size: 15px; font-weight: 650; color: var(--tinta); }
+.visual #camposEndereco > label:first-child { margin-top: 14px; }
+.visual .dica { margin-top: 8px; }
+.visual input:not([type=checkbox]):not([type=file]) { min-height: 50px; background: var(--papel); border-color: #a99dad; }
+.visual input:not([type=checkbox]):not([type=file]):focus { border-color: var(--acai); box-shadow: 0 0 0 2px rgba(110,11,76,.2); }
+.visual input::placeholder { color: #756a78; }
+.visual .btn.add { justify-content: space-between; min-height: 54px; background: var(--banana); color: var(--acai); font-weight: 750; font-size: 17px; box-shadow: var(--sombra); }
+.visual .btn.pri { box-shadow: var(--sombra); font-weight: 750; }
+.visual .btn.sec { background: #ebe5ed; }
+.visual .btn.largo:disabled { opacity: 1; color: var(--cinza); }
+.visual .carrinho { padding: 0 12px 0 14px; border: 1px solid var(--linha); border-radius: 16px; background: var(--papel); }
+.visual .carrinho li:first-child { padding-top: 12px; }
+.visual .remover { width: 44px; height: 44px; background: none; }
+.visual .barra-total { padding-inline: max(16px, calc((100% - 608px) / 2)); }
+.visual .barra-valor strong { font-size: 28px; white-space: nowrap; }
+.visual .capa .estado-loja { margin: 10px 0 0; padding: 3px 12px; border-radius: 999px; background: var(--papel); }
+.visual .enviado { margin-top: 20px; padding: 28px 16px; border: 1px solid var(--linha); border-radius: 16px; background: var(--papel); }
+.visual .enviado-titulo { font-size: 26px; line-height: 1.1; }

@@ -5,6 +5,7 @@ import { nuvemConfigurada, enviarPedidoOnline, ouvirSituacao } from "./nuvem.js"
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { buscarCardapioPublicado } from "./publicar.js";
 import { gerarPix } from "./pix.js";
+import { lerTamanho, alturaCopo, colunas, complementosIguais, cabemTres } from "./visual.js";
 
 const $ = (id) => document.getElementById(id);
 let cardapio;
@@ -34,6 +35,30 @@ function icone(id) {
   return svg;
 }
 
+/** Desenho do tamanho: copo que cresce com os ml, dupla de copos, marmita ou pote. */
+function desenhoTamanho({ tipo, ml }) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const parte = (classe, d) => {
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("class", classe);
+    p.setAttribute("d", d);
+    svg.append(p);
+  };
+  const vaso = (cx, topo, boca, base) => {
+    parte("vaso", `M${cx - boca} ${topo + 4}L${cx - base} 62q.3 2 2.3 2H${cx + base - 2.3}q2 0 2.3-2L${cx + boca} ${topo + 4}Z`);
+    parte("tampa", `M${cx - boca} ${topo}H${cx + boca}a3 3 0 0 1 0 6H${cx - boca}a3 3 0 0 1 0-6Z`);
+  };
+  const copo = (cx) => { const a = alturaCopo(ml); vaso(cx, 64 - a, a * 0.36, a * 0.25); };
+  if (tipo === "dupla") { copo(20); copo(60); }
+  else if (tipo === "marmita") vaso(42, 28, 37, 29);
+  else if (tipo === "pote") vaso(30, 6, 25, 19);
+  else copo(24);
+  svg.setAttribute("viewBox", `0 0 ${{ dupla: 80, marmita: 84, pote: 60 }[tipo] || 48} 64`);
+  svg.setAttribute("aria-hidden", "true");
+  return svg;
+}
+
 let timer;
 function toast(msg, erro = false) {
   const t = $("toast");
@@ -48,7 +73,7 @@ function segmento(id, aoMudar) {
   $(id).addEventListener("click", (e) => {
     const b = e.target.closest("button[data-v]");
     if (!b) return;
-    $(id).querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
+    $(id).querySelectorAll("button").forEach((x) => { x.classList.toggle("sel", x === b); x.ariaPressed = String(x === b); });
     aoMudar(b.dataset.v);
   });
 }
@@ -67,8 +92,9 @@ function renderExtras(x) {
   const escolhidos = item[x.campo];
   $("bloco" + x.titulo).hidden = !cardapio[x.campo].length || max === 0;
   const cont = $("cont" + x.titulo);
-  cont.textContent = tam ? `${escolhidos.length}/${max}` : "";
+  cont.textContent = tam ? `${escolhidos.length} de ${max} ${max === 1 ? "escolhida" : "escolhidas"}` : "";
   cont.classList.toggle("cheio", escolhidos.length >= max);
+  $(x.campo).classList.toggle("tres", cabemTres(cardapio[x.campo]));
   $(x.campo).replaceChildren(...cardapio[x.campo].map((nome) => {
     const sel = escolhidos.includes(nome);
     return h("button", {
@@ -76,6 +102,7 @@ function renderExtras(x) {
       onclick: () => {
         if (sel) item[x.campo] = escolhidos.filter((n) => n !== nome);
         else if (!tam) return toast("Escolha o tamanho primeiro.", true);
+        else if (max === 1) item[x.campo] = [nome]; // só cabe uma: tocar em outra troca
         else if (escolhidos.length >= max) return toast(`Esse copo leva até ${contarExtra(x, max)} grátis.`, true);
         else escolhidos.push(nome);
         renderMontagem();
@@ -86,13 +113,20 @@ function renderExtras(x) {
 
 function renderMontagem() {
   const tam = tamanho();
-  $("tamanhos").replaceChildren(...cardapio.tamanhos.map((t) => h("button", {
-    type: "button", class: "tam" + (t.id === item.tamanhoId ? " sel" : ""),
+  const iguais = complementosIguais(cardapio.tamanhos);
+  const larguras = colunas(cardapio.tamanhos.map((t) => t.nome));
+  $("infoTam").textContent = iguais == null ? "" : `Todos com ${iguais} ${iguais === 1 ? "complemento" : "complementos"}`;
+  $("tamanhos").replaceChildren(...cardapio.tamanhos.map((t, n) => { const v = lerTamanho(t.nome); return h("button", {
+    type: "button", class: `tam col${larguras[n]}` + (t.id === item.tamanhoId ? " sel" : ""), ariaPressed: String(t.id === item.tamanhoId),
     onclick: () => { item.tamanhoId = t.id; item.complementos = item.complementos.slice(0, t.gratis); cortarExtras(t); renderMontagem(); },
-  }, h("b", {}, t.nome), h("span", {}, brl(t.preco)), h("small", {}, `${t.gratis} complementos`))));
+  },
+  desenhoTamanho(v),
+  h("b", {}, v.prefixo ? h("span", { class: "so-leitor" }, v.prefixo) : null, v.rotulo,
+    iguais == null ? h("small", {}, `${t.gratis} grátis`) : null),
+  h("strong", {}, h("small", {}, "R$"), brl(t.preco).slice(2))); }));
 
   const limite = tam ? tam.gratis : Infinity;
-  $("contComp").textContent = tam ? `${item.complementos.length}/${limite}` : "";
+  $("contComp").textContent = tam ? `${item.complementos.length} de ${limite} ${limite === 1 ? "escolhido" : "escolhidos"}` : "";
   $("contComp").classList.toggle("cheio", item.complementos.length >= limite);
 
   $("complementos").replaceChildren(...cardapio.complementos.map((c) => {
@@ -126,8 +160,9 @@ function renderMontagem() {
   if (pedido.cliente) atualizar(); // atualiza o aviso da barra
   const b = $("btnAddItem");
   b.disabled = !tam;
-  b.className = "btn largo " + (tam ? "pri" : "sec");
-  b.textContent = tam ? `Adicionar ${brl(subtotalItem({ ...item, preco: tam.preco }))}` : "Escolha o tamanho";
+  b.className = "btn largo " + (tam ? "add" : "sec");
+  if (tam) b.replaceChildren(h("span", {}, "Adicionar"), " ", h("span", {}, brl(subtotalItem({ ...item, preco: tam.preco }))));
+  else b.textContent = "Escolha o tamanho";
 }
 
 $("qtdMenos").addEventListener("click", () => { item.qtd = Math.max(1, item.qtd - 1); renderMontagem(); });
