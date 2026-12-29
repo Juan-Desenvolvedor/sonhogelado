@@ -5,7 +5,7 @@ import { nuvemConfigurada, enviarPedidoOnline, ouvirSituacao } from "./nuvem.js"
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { buscarCardapioPublicado } from "./publicar.js";
 import { gerarPix } from "./pix.js";
-import { lerTamanho, alturaCopo, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres } from "./visual.js";
+import { lerTamanho, alturaCopo, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres, fraseAbertura, fatosAbertura, usaLetreiro } from "./visual.js";
 
 const $ = (id) => document.getElementById(id);
 let cardapio;
@@ -412,6 +412,11 @@ async function iniciar() {
 
 function mostrarCardapio() {
   $("nomeLoja").textContent = cardapio.loja.nome;
+  $("letreiro").hidden = !usaLetreiro(cardapio.loja.nome);
+  $("nomeLoja").className = $("letreiro").hidden ? "" : "so-leitor";
+  $("capaFrase").textContent = fraseAbertura(cardapio);
+  $("capaFatos").replaceChildren(...fatosAbertura(cardapio).map(([rotulo, valor]) => h("li", {}, rotulo, h("b", {}, valor))));
+  $("capaFatos").hidden = false;
   document.title = `${cardapio.loja.nome} — Faça seu pedido`;
   const { aberto } = cardapio.loja;
   $("estadoLoja").textContent = aberto ? "Aberta agora" : "Fechada agora";

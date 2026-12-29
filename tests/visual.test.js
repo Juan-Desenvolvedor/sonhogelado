@@ -1,7 +1,7 @@
 // Blocos de tamanho do cardápio do cliente.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lerTamanho, alturaCopo, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres } from "../js/visual.js";
+import { lerTamanho, alturaCopo, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres, fraseAbertura, fatosAbertura, usaLetreiro } from "../js/visual.js";
 
 const REAIS = ["Açaí 200 ml", "Açaí 300 ml", "Açaí 330 ml", "Açai 400 ml", "Açaí 500 ml", "Açaí 700 ml",
   "Marmita 750 ml", "Pote de 1 litro", "Combo 2 copos de 330 ml"];
@@ -50,4 +50,22 @@ test("textos do contador e do resumo", () => {
   assert.equal(contarEscolhidos(1, 2, true), "1 de 2 escolhidas");
   assert.equal(resumoComplementos(3), "Todos com 3 complementos");
   assert.equal(resumoComplementos(null), "");
+});
+
+test("a abertura só promete o que vale para todos os tamanhos", () => {
+  const c = (tamanhos, o = {}) => ({ tamanhos, complementos: ["Bis"], frutas: ["Uva"], caldas: ["Menta"], loja: { taxaEntrega: 7 }, ...o });
+  const t = (gratis, o = {}) => ({ preco: 9, gratis, gratisFrutas: 1, gratisCaldas: 1, ...o });
+  assert.equal(fraseAbertura(c([t(3), t(3)])), "3 complementos, 1 fruta e 1 calda já inclusos.");
+  assert.equal(fraseAbertura(c([t(3), t(4)])), "1 fruta e 1 calda já inclusas.");
+  assert.equal(fraseAbertura(c([t(3)], { frutas: [], caldas: [] })), "Já vem com 3 complementos.");
+  assert.equal(fraseAbertura(c([t(3, { gratisFrutas: 0 }), t(3, { gratisFrutas: 2 })])), "3 complementos e 1 calda já inclusos.");
+  assert.equal(fraseAbertura(c([])), "Monte seu açaí e faça seu pedido.");
+});
+
+test("fatos da abertura saem do cardápio", () => {
+  assert.deepEqual(fatosAbertura({ tamanhos: [{ preco: 12 }, { preco: 9 }], loja: { taxaEntrega: 7 } }),
+    [["a partir de", "R$ 9,00"], ["entrega", "R$ 7,00"], ["retirar na loja", "Grátis"]]);
+  assert.deepEqual(fatosAbertura({ tamanhos: [], loja: { taxaEntrega: 0 } })[0], ["entrega", "Grátis"]);
+  assert.equal(usaLetreiro("Sonho Gelado Açaí"), true);
+  assert.equal(usaLetreiro("Outra Loja"), false);
 });

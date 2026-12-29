@@ -5,10 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6cb23">
   <title>Sonho Gelado Açaí — Faça seu pedido</title>
-  <meta name="description" content="Monte seu açaí e peça pelo WhatsApp da Sonho Gelado Açaí, em Juiz de Fora.">
-  <meta property="og:title" content="Sonho Gelado Açaí — Faça seu pedido">
-  <meta property="og:description" content="Monte seu açaí e envie o pedido pelo WhatsApp.">
-  <meta property="og:image" content="icons/icon-512.png">
+  <meta name="description" content="Monte seu açaí e peça online na Sonho Gelado Açaí, em Juiz de Fora. Entrega ou retirada.">
+  <!-- prévia do link no WhatsApp: a imagem precisa do endereço completo e menos de 600 KB -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://juan-desenvolvedor.github.io/sonhogelado/">
+  <meta property="og:title" content="Sonho Gelado Açaí: monte e peça aqui">
+  <meta property="og:description" content="Escolha o tamanho, os complementos e peça para entrega ou retirada.">
+  <meta property="og:image" content="https://juan-desenvolvedor.github.io/sonhogelado/icons/link-whatsapp.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Sonho Gelado: monte seu açaí e peça aqui">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -20,13 +27,16 @@
   </svg>
 
   <header class="capa">
-    <img src="icons/icon-512.png" alt="Logo da Sonho Gelado Açaiteria" class="capa-logo" width="88" height="88">
-    <div>
-      <h1 id="nomeLoja">Sonho Gelado Açaí</h1>
-      <p>Monte seu açaí e faça seu pedido.</p>
-      <p id="estadoLoja" class="estado-loja" hidden></p>
+    <div class="capa-arte">
+      <h1><img id="letreiro" src="icons/letreiro.svg" alt="" width="360" height="49"><span id="nomeLoja" class="so-leitor">Sonho Gelado Açaí</span></h1>
+      <div class="capa-fala">
+        <p id="capaFrase">Monte seu açaí e faça seu pedido.</p>
+        <p id="estadoLoja" class="estado-loja" hidden></p>
+      </div>
+      <img src="icons/tigela.svg" alt="" class="capa-tigela" width="212" height="230">
+      <p id="avisoLoja" class="capa-aviso" hidden></p>
     </div>
-    <p id="avisoLoja" class="capa-aviso" hidden></p>
+    <ul id="capaFatos" class="capa-fatos" hidden></ul>
   </header>
 
   <main>
