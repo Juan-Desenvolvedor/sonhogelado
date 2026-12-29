@@ -8,6 +8,7 @@ import {
   viasDoPedido, viaFechamento, mensagemWhatsApp, linkWhatsApp, resumoDia, numeroFormatado,
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
+import { lerTamanho, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres } from "./visual.js";
 import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
 import { decodificar, reprecificar, lerMensagem, lerCodigoLink, acharCodigoLink, sanitizarPedidoCliente } from "./pedidoweb.js";
 import {
@@ -243,10 +244,14 @@ function segmento(id, aoMudar) {
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-v]");
     if (!b) return;
-    el.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
+    marcar(b.dataset.v);
     aoMudar(b.dataset.v);
   });
-  return (v) => el.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x.dataset.v === v));
+  const marcar = (v) => el.querySelectorAll("button").forEach((x) => {
+    x.classList.toggle("sel", x.dataset.v === v);
+    x.ariaPressed = String(x.dataset.v === v);
+  });
+  return marcar;
 }
 
 // ======================================================================
@@ -277,14 +282,16 @@ function renderExtras(x) {
   const escolhidos = itemAtual[x.campo];
   $("bloco" + x.titulo).hidden = !lista.length || max === 0;
   const cont = $("cont" + x.titulo);
-  cont.textContent = tam ? `${escolhidos.length}/${max}` : "";
+  cont.textContent = tam ? contarEscolhidos(escolhidos.length, max, true) : "";
   cont.classList.toggle("cheio", escolhidos.length >= max);
+  $(x.campo).classList.toggle("tres", cabemTres(lista));
   $(x.campo).replaceChildren(...lista.map((nome) => {
     const sel = escolhidos.includes(nome);
     return h("button", {
-      type: "button", class: "chip" + (sel ? " sel" : ""),
+      type: "button", class: "chip" + (sel ? " sel" : ""), ariaPressed: String(sel),
       onclick: () => {
         if (sel) itemAtual[x.campo] = escolhidos.filter((n) => n !== nome);
+        else if (max === 1) itemAtual[x.campo] = [nome]; // só cabe uma: tocar em outra troca
         else if (escolhidos.length >= max) { toast(`Esse copo leva até ${contarExtra(x, max)} grátis.`, true); return; }
         else escolhidos.push(nome);
         renderMontagem();
@@ -295,9 +302,13 @@ function renderExtras(x) {
 
 function renderMontagem() {
   const tam = tamanhoAtual();
-  $("tamanhos").replaceChildren(...cardapio().tamanhos.map((t) =>
-    h("button", {
-      type: "button", class: "tam" + (t.id === itemAtual.tamanhoId ? " sel" : ""),
+  const iguais = complementosIguais(cardapio().tamanhos);
+  const larguras = colunas(cardapio().tamanhos.map((t) => t.nome));
+  $("infoTam").textContent = resumoComplementos(iguais);
+  $("tamanhos").replaceChildren(...cardapio().tamanhos.map((t, n) => {
+    const v = lerTamanho(t.nome);
+    return h("button", {
+      type: "button", class: `tam col${larguras[n]}` + (t.id === itemAtual.tamanhoId ? " sel" : ""), ariaPressed: String(t.id === itemAtual.tamanhoId),
       onclick: () => {
         itemAtual.tamanhoId = t.id;
         // se trocar para um copo menor, corta os complementos que passaram do limite
@@ -305,19 +316,22 @@ function renderMontagem() {
         for (const x of EXTRAS) itemAtual[x.campo] = itemAtual[x.campo].slice(0, limiteExtra(t, x));
         renderMontagem();
       },
-    }, h("b", {}, t.nome), h("span", {}, brl(num(t.preco))), h("small", {}, `${t.gratis} complementos`)),
-  ));
+    },
+    h("b", {}, v.prefixo ? h("span", { class: "so-leitor" }, v.prefixo) : null, v.rotulo,
+      iguais == null ? h("small", {}, `${t.gratis} grátis`) : null),
+    h("strong", {}, h("small", {}, "R$"), brl(num(t.preco)).slice(2)));
+  }));
 
   const limite = tam ? tam.gratis : Infinity;
   const usados = itemAtual.complementos.length;
   const cont = $("contComp");
-  cont.textContent = tam ? `${usados}/${limite}` : "";
+  cont.textContent = tam ? contarEscolhidos(usados, limite) : "";
   cont.classList.toggle("cheio", usados >= limite);
 
   $("complementos").replaceChildren(...cardapio().complementos.map((c) => {
     const sel = itemAtual.complementos.includes(c);
     return h("button", {
-      type: "button", class: "chip" + (sel ? " sel" : ""),
+      type: "button", class: "chip" + (sel ? " sel" : ""), ariaPressed: String(sel),
       onclick: () => {
         if (sel) itemAtual.complementos = itemAtual.complementos.filter((x) => x !== c);
         else if (usados >= limite) { toast(`Esse copo tem até ${limite} complementos grátis. Use os adicionais.`, true); return; }
@@ -332,7 +346,7 @@ function renderMontagem() {
   $("adicionais").replaceChildren(...cardapio().adicionais.map((a) => {
     const sel = itemAtual.adicionais.some((x) => x.nome === a.nome);
     return h("button", {
-      type: "button", class: "chip" + (sel ? " sel" : ""),
+      type: "button", class: "chip" + (sel ? " sel" : ""), ariaPressed: String(sel),
       onclick: () => {
         itemAtual.adicionais = sel
           ? itemAtual.adicionais.filter((x) => x.nome !== a.nome)
@@ -344,9 +358,10 @@ function renderMontagem() {
 
   $("qtd").textContent = itemAtual.qtd;
   const valor = tam ? subtotalItem({ ...itemAtual, preco: num(tam.preco) }) : 0;
-  $("btnAddItem").textContent = tam ? `Adicionar ${brl(valor)}` : "Escolha o tamanho";
+  if (tam) $("btnAddItem").replaceChildren(h("span", {}, "Adicionar"), " ", h("span", {}, brl(valor)));
+  else $("btnAddItem").textContent = "Escolha o tamanho";
   $("btnAddItem").disabled = !tam;
-  $("btnAddItem").className = "btn largo " + (tam ? "pri" : "sec");
+  $("btnAddItem").className = "btn largo " + (tam ? "add" : "sec");
   if (novo) atualizarFormulario();
 }
 

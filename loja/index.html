@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR" class="suave">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f1f5">
+  <meta name="theme-color" content="#ffffff">
   <title>Sonho Gelado — Pedidos</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="../icons/icon-192.png">
@@ -11,7 +11,7 @@
   <link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
 </head>
-<body>
+<body class="visual loja">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-novo" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
@@ -55,13 +55,14 @@
 
     <!-- ===================== NOVO PEDIDO ===================== -->
     <section id="tela-novo" class="tela ativa" aria-label="Novo pedido">
+      <div class="monta">
       <button type="button" id="btnColar" class="btn sec largo colar">Colar pedido do WhatsApp</button>
       <div id="avisoImport" class="importado" hidden></div>
       <div class="bloco">
-        <div class="segmento" id="origem" role="radiogroup" aria-label="Origem do pedido">
-          <button type="button" data-v="whatsapp" class="sel">WhatsApp</button>
-          <button type="button" data-v="ifood">iFood</button>
-          <button type="button" data-v="balcao">Balcão</button>
+        <div class="segmento" id="origem" role="group" aria-label="Origem do pedido">
+          <button type="button" data-v="whatsapp" class="sel" aria-pressed="true">WhatsApp</button>
+          <button type="button" data-v="ifood" aria-pressed="false">iFood</button>
+          <button type="button" data-v="balcao" aria-pressed="false">Balcão</button>
         </div>
         <label id="campoIfood" hidden>Número do pedido no iFood
           <input id="codigoIfood" inputmode="numeric" placeholder="4821">
@@ -69,7 +70,7 @@
       </div>
 
       <div class="bloco">
-        <h2>Tamanho</h2>
+        <h2>Tamanho <span id="infoTam" class="nota"></span></h2>
         <div id="tamanhos" class="grade-tam"></div>
       </div>
 
@@ -89,7 +90,7 @@
       </div>
 
       <div class="bloco">
-        <h2>Adicionais</h2>
+        <h2>Adicionais <span class="nota">Pagos à parte</span></h2>
         <div id="adicionais" class="chips"></div>
       </div>
 
@@ -100,11 +101,13 @@
             <span id="qtd">1</span>
             <button type="button" id="qtdMais" aria-label="Aumentar">+</button>
           </div>
-          <input id="obsItem" placeholder="Observação do copo" class="flex1" aria-label="Observação do copo">
+          <input id="obsItem" placeholder="Ex.: sem banana" class="flex1" aria-label="Observação do copo">
         </div>
         <button type="button" id="btnAddItem" class="btn sec largo">Adicionar ao pedido</button>
       </div>
 
+      </div>
+      <div class="lado">
       <div class="bloco" id="cartaoCarrinho" hidden>
         <h2>No pedido</h2>
         <ul id="carrinho" class="carrinho"></ul>
@@ -115,8 +118,8 @@
         <label>Nome <input id="cliNome" autocomplete="off"></label>
         <label>WhatsApp <input id="cliTel" inputmode="tel" autocomplete="off" placeholder="(32) 9 9999-9999"></label>
         <div class="segmento" id="tipoEntrega">
-          <button type="button" data-v="entrega" class="sel">Entrega</button>
-          <button type="button" data-v="retirada">Retirada</button>
+          <button type="button" data-v="entrega" class="sel" aria-pressed="true">Entrega</button>
+          <button type="button" data-v="retirada" aria-pressed="false">Retirada</button>
         </div>
         <div id="camposEndereco">
           <label>Endereço <input id="cliEnd" autocomplete="off" placeholder="Rua, número, complemento"></label>
@@ -131,9 +134,9 @@
       <div class="bloco" id="cartaoPagamento">
         <h2>Pagamento</h2>
         <div class="segmento" id="pagamento">
-          <button type="button" data-v="pix" class="sel">Pix</button>
-          <button type="button" data-v="dinheiro">Dinheiro</button>
-          <button type="button" data-v="cartao">Cartão</button>
+          <button type="button" data-v="pix" class="sel" aria-pressed="true">Pix</button>
+          <button type="button" data-v="dinheiro" aria-pressed="false">Dinheiro</button>
+          <button type="button" data-v="cartao" aria-pressed="false">Cartão</button>
         </div>
         <label id="campoTroco" hidden>Troco para (R$)
           <input id="trocoPara" type="number" inputmode="decimal" min="0" placeholder="50">
@@ -143,6 +146,7 @@
 
       <div class="bloco">
         <label>Observação do pedido <input id="obsPedido" placeholder="Ex.: interfone quebrado, ligar"></label>
+      </div>
       </div>
       <div class="espaco-barra"></div>
     </section>

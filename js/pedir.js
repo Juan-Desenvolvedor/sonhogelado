@@ -5,7 +5,7 @@ import { nuvemConfigurada, enviarPedidoOnline, ouvirSituacao } from "./nuvem.js"
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { buscarCardapioPublicado } from "./publicar.js";
 import { gerarPix } from "./pix.js";
-import { lerTamanho, alturaCopo, colunas, complementosIguais, cabemTres } from "./visual.js";
+import { lerTamanho, alturaCopo, colunas, complementosIguais, resumoComplementos, contarEscolhidos, cabemTres } from "./visual.js";
 
 const $ = (id) => document.getElementById(id);
 let cardapio;
@@ -92,7 +92,7 @@ function renderExtras(x) {
   const escolhidos = item[x.campo];
   $("bloco" + x.titulo).hidden = !cardapio[x.campo].length || max === 0;
   const cont = $("cont" + x.titulo);
-  cont.textContent = tam ? `${escolhidos.length} de ${max} ${max === 1 ? "escolhida" : "escolhidas"}` : "";
+  cont.textContent = tam ? contarEscolhidos(escolhidos.length, max, true) : "";
   cont.classList.toggle("cheio", escolhidos.length >= max);
   $(x.campo).classList.toggle("tres", cabemTres(cardapio[x.campo]));
   $(x.campo).replaceChildren(...cardapio[x.campo].map((nome) => {
@@ -115,7 +115,7 @@ function renderMontagem() {
   const tam = tamanho();
   const iguais = complementosIguais(cardapio.tamanhos);
   const larguras = colunas(cardapio.tamanhos.map((t) => t.nome));
-  $("infoTam").textContent = iguais == null ? "" : `Todos com ${iguais} ${iguais === 1 ? "complemento" : "complementos"}`;
+  $("infoTam").textContent = resumoComplementos(iguais);
   $("tamanhos").replaceChildren(...cardapio.tamanhos.map((t, n) => { const v = lerTamanho(t.nome); return h("button", {
     type: "button", class: `tam col${larguras[n]}` + (t.id === item.tamanhoId ? " sel" : ""), ariaPressed: String(t.id === item.tamanhoId),
     onclick: () => { item.tamanhoId = t.id; item.complementos = item.complementos.slice(0, t.gratis); cortarExtras(t); renderMontagem(); },
@@ -126,7 +126,7 @@ function renderMontagem() {
   h("strong", {}, h("small", {}, "R$"), brl(t.preco).slice(2))); }));
 
   const limite = tam ? tam.gratis : Infinity;
-  $("contComp").textContent = tam ? `${item.complementos.length} de ${limite} ${limite === 1 ? "escolhido" : "escolhidos"}` : "";
+  $("contComp").textContent = tam ? contarEscolhidos(item.complementos.length, limite) : "";
   $("contComp").classList.toggle("cheio", item.complementos.length >= limite);
 
   $("complementos").replaceChildren(...cardapio.complementos.map((c) => {
