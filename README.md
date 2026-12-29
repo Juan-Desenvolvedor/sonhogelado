@@ -60,16 +60,17 @@ Telas geradas pela simulação abaixo, com cliente, telefone e chave Pix fictíc
 5. **Salvar e imprimir.**
 
 **Editar o cardápio pelo app:** aba **Cardápio** → loja aberta/fechada, aviso, taxa, tamanhos, complementos e
-adicionais → **Salvar e publicar no site**. O app grava o `cardapio.json` no GitHub pela API, com um token
-*fine-grained* (só `Contents: read and write` neste repositório) guardado apenas no celular da loja e fora do backup.
+adicionais → **Salvar e publicar**. O cardápio vai para o Firebase (documento `publico/cardapio`), com a conta Google
+da loja, e vale para o link dos clientes e para os outros aparelhos da loja. Se um aparelho tiver uma mudança ainda não
+publicada, o app avisa e pergunta qual cardápio vale, sem apagar nada sozinho. Exige as regras de `firestore.rules`
+publicadas no console do Firebase.
 
 **Cliente que toca no link da loja** vê só "Seu pedido já foi enviado ✔" e um botão para voltar ao cardápio: o app
 abre apenas no celular da loja, reconhecido automaticamente. Celular novo ou dados apagados: abrir
 `/loja/?ativar=loja` uma vez. Os dados nunca saem do celular da loja.
 
 Sem servidor. O leitor aguenta o que o WhatsApp faz com o texto (formatação removida, recuo perdido,
-mensagem encaminhada). O cardápio público fica em `cardapio.json`; no app,
-*Ajustes → Cardápio digital → Usar o cardápio do site* copia os mesmos preços para o celular.
+mensagem encaminhada). O `cardapio.json` é só o cardápio inicial, usado enquanto nada foi publicado.
 
 ## PC da loja (impressora USB)
 
@@ -101,14 +102,14 @@ Os dados ficam **só no celular** (localStorage). Use **Ajustes → Backup** de 
 ```
 index.html       cardápio digital do cliente (página principal)
 loja/            app da loja (PWA: index.html, manifest.json, sw.js)
-cardapio.json    cardápio público, publicado pelo próprio app
+cardapio.json    cardápio inicial (vale até a primeira publicação)
 
 js/escpos.js   gerador de comandos ESC/POS (texto em Windows-1252, QR, raster, dithering)
 js/pix.js      BR Code do Pix (EMV + CRC16-CCITT), normalização de chave
 js/pedido.js   regras do pedido, totais, troco, vias de impressão, mensagem WhatsApp, fechamento
 js/pedidoweb.js pedido do cliente: mensagem, leitura da mensagem, recálculo de preços
 js/pedir.js    cardápio digital do cliente
-js/publicar.js publica o cardapio.json no GitHub (API contents)
+js/publicar.js cardápio publicado: comparação entre aparelhos e leitura pelo cliente
 js/store.js    persistência local, numeração diária (#001…), histórico de 60 dias, backup
 js/ble.js      Web Bluetooth: descoberta da característica de escrita, envio em pacotes, reconexão
 js/app.js      interface
@@ -119,11 +120,12 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 ## Testes
 
 ```bash
-npm test                                   # 75 testes unitários (node --test)
+npm test                                   # 87 testes unitários (node --test)
 python3 -m unittest discover ponte          # 10 testes da ponte USB
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
+python3 tests/e2e_publicar.py              # publicar o cardápio -> cliente e outros aparelhos
 python3 tests/e2e_usb.py /tmp/lp0           # app imprimindo pela ponte USB real
 ```
 

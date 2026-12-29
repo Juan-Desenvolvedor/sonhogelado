@@ -9,6 +9,7 @@ Uso:
   python3 tests/e2e_online.py /tmp/ponte-teste/lp0
 """
 import os
+import re
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -26,7 +27,7 @@ def rotear(ctx):
     ctx.route("https://www.gstatic.com/firebasejs/**", sdk)
 
     def config(route):
-        corpo = route.fetch().text().replace('EMAIL_LOJA = ""', f'EMAIL_LOJA = "{EMAIL}"')
+        corpo = re.sub(r'EMAIL_LOJA = "[^"]*"', f'EMAIL_LOJA = "{EMAIL}"', route.fetch().text())
         route.fulfill(status=200, content_type="text/javascript", body=corpo)
     ctx.route("**/js/firebase-config.js", config)
 
@@ -39,6 +40,7 @@ def main():
         ctx = b.new_context(viewport={"width": 1280, "height": 800}, service_workers="block")
         rotear(ctx)
         ctx.add_init_script(f"try {{ localStorage.setItem('fake.email', '{EMAIL}') }} catch (e) {{}}")
+        ctx.add_init_script(path=str(FAKES / "firestore-rest.js"))
 
         # --- loja abre o app e entra com a conta Google da loja ---
         loja = ctx.new_page()
@@ -100,11 +102,10 @@ def main():
         assert open(DISP, "rb").read().count(b"\x1b\x40") == 2, "pedido impresso em dobro"
         loja2.close()
 
-        # --- sem nuvem: cardápio cai para o WhatsApp ---
+        # --- nuvem cai na hora de enviar: o pedido vai para o WhatsApp ---
         cli.goto(BASE)
-        cli.evaluate("localStorage.setItem('fake.falhar', '1')")
-        cli.reload()
         cli.wait_for_selector("#conteudo:not([hidden])")
+        cli.evaluate("localStorage.setItem('fake.falhar', '1')")
         cli.click("text=Açaí 300 ml")
         cli.click("#btnAddItem")
         cli.fill("#cliNome", "João Reserva")

@@ -178,8 +178,12 @@
       </div>
 
       <div class="bloco">
+        <div id="cardConflito" class="aviso-cardapio" hidden>
+          <p>O cardápio deste aparelho está diferente do que os clientes veem. Para valer o que está nesta tela, toque em <b>Salvar e publicar</b>.</p>
+          <button type="button" id="btnUsarPublicado" class="btn sec largo">Usar o que os clientes veem</button>
+        </div>
         <p id="cardStatus" class="dica"></p>
-        <button type="button" id="btnSalvarCardapio" class="btn pri largo">Salvar e publicar no site</button>
+        <button type="button" id="btnSalvarCardapio" class="btn pri largo">Salvar e publicar</button>
         <button type="button" id="btnDesfazerCardapio" class="btn sec largo">Desfazer alterações</button>
       </div>
       <div class="espaco-barra" style="height:16px"></div>
@@ -259,26 +263,11 @@
           <button type="button" id="btnCompartilharLink" class="btn sec">Compartilhar</button>
         </div>
         <a id="btnAbrirCardapio" class="btn sec largo" target="_blank" rel="noopener">Ver como o cliente vê</a>
-        <h3>Preços iguais ao site</h3>
-        <p class="dica">Quando o cardápio do site mudar, toque abaixo para o app cobrar os mesmos preços.</p>
-        <button type="button" id="btnSyncCardapio" class="btn sec largo">Usar o cardápio do site</button>
-      </details>
-
-      <details class="grupo">
-        <summary>Publicação do site</summary>
-        <p class="dica">Para o botão Publicar da aba Cardápio funcionar, cole aqui o código de acesso do GitHub (configurado uma vez pelo Juan). Ele fica guardado só neste celular.</p>
-        <p id="pubStatus" class="dica"></p>
-        <label>Código de acesso <input id="pubToken" type="password" autocomplete="off" placeholder="github_pat_…"></label>
-        <label>Repositório <input id="pubRepo" autocomplete="off"></label>
-        <div class="grade2">
-          <button type="button" id="btnPubSalvar" class="btn pri">Salvar e testar</button>
-          <button type="button" id="btnPubApagar" class="btn sec">Remover código</button>
-        </div>
       </details>
 
       <details class="grupo">
         <summary>Backup</summary>
-        <p class="dica">Os pedidos ficam guardados só neste celular. Baixe um backup de vez em quando.</p>
+        <p class="dica">Os pedidos ficam guardados só neste aparelho. Baixe um backup de vez em quando.</p>
         <div class="linha">
           <button type="button" id="btnExportar" class="btn sec">Baixar backup</button>
           <label class="btn sec arquivo">Restaurar backup<input type="file" id="arqImportar" accept="application/json,.json" hidden></label>

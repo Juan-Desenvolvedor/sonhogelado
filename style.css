@@ -93,6 +93,8 @@ input:focus, textarea:focus { outline: none; border-color: var(--acai); backgrou
 .duas label { margin-top: 14px; }
 .dica { color: var(--cinza); font-size: 14px; margin: 4px 0 0; }
 .dica:empty { display: none; }
+.aviso-cardapio { margin-bottom: 12px; padding: 12px 14px; border-radius: var(--r-campo); background: #fdecea; color: var(--erro); }
+.aviso-cardapio p { margin: 0 0 10px; }
 
 /* ---------- botões ---------- */
 .btn {

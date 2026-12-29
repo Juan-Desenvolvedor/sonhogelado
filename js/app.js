@@ -9,14 +9,14 @@ import {
 } from "./pedido.js";
 import { Store, hojeISO } from "./store.js";
 import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
-import { decodificar, reprecificar, normalizarCardapioPublico, lerMensagem, lerCodigoLink, acharCodigoLink, sanitizarPedidoCliente } from "./pedidoweb.js";
+import { decodificar, reprecificar, lerMensagem, lerCodigoLink, acharCodigoLink, sanitizarPedidoCliente } from "./pedidoweb.js";
 import {
   nuvemConfigurada, emailLoja, entrarComGoogle, sair, aoMudarLogin, ehContaDaLoja,
-  ouvirPedidosNovos, reivindicar, anotarNumero,
+  ouvirPedidosNovos, reivindicar, anotarNumero, gravarCardapio, ouvirCardapio,
 } from "./nuvem.js";
 import {
-  montarCardapioPublico, validarCardapioPublico, publicarCardapio, testarAcesso,
-  lerConfig, salvarConfig, apagarConfig, REPO_PADRAO,
+  montarCardapioPublico, validarCardapioPublico, assinatura, decidirSincronia, aplicarPublicado,
+  lerBase, salvarBase,
 } from "./publicar.js";
 
 const $ = (id) => document.getElementById(id);
@@ -536,14 +536,10 @@ function preencherAjustes() {
   for (const [id, k] of Object.entries(camposLoja)) $(id).value = loja()[k] ?? "";
   $("cfgMontagem").checked = !!loja().imprimirMontagem;
   $("cfgLogo").checked = !!loja().imprimirLogo;
-  const cfg = lerConfig();
-  $("pubToken").value = cfg.token ? "••••••••••••" : "";
-  $("pubRepo").value = cfg.repo || REPO_PADRAO;
-  $("pubStatus").textContent = cfg.token ? "Código de acesso salvo neste celular." : "Nenhum código de acesso salvo.";
 }
 
 $("btnSalvarLoja").addEventListener("click", async () => {
-
+  const antes = assinaturaLocal();
   for (const [id, k] of Object.entries(camposLoja)) loja()[k] = k === "taxaEntrega" ? num($(id).value) : $(id).value.trim();
   loja().imprimirMontagem = $("cfgMontagem").checked;
   loja().imprimirLogo = $("cfgLogo").checked;
@@ -551,6 +547,17 @@ $("btnSalvarLoja").addEventListener("click", async () => {
   $("nomeLoja").textContent = loja().nome;
   $("taxa").value = loja().taxaEntrega;
   atualizarFormulario();
+
+  // nome, Pix e taxa também aparecem para o cliente
+  if (assinaturaLocal() === antes) return;
+  if (!editado) renderEditorCardapio();
+  if (antes !== lerBase()) { conferirPublicado(); return; } // há outras mudanças: ela publica na aba Cardápio
+  try {
+    await publicar();
+    toast("Dados da loja salvos e publicados.");
+  } catch (e) {
+    avisarNaoPublicou(e);
+  }
 });
 
 $("cfgLogoArq").addEventListener("change", async (e) => {
@@ -574,7 +581,7 @@ $("cfgLogoPadrao").addEventListener("click", async () => {
   toast("Logo original restaurada.");
 });
 
-// ---------- aba Cardápio (editar e publicar no site) ----------
+// ---------- aba Cardápio (editar e publicar para os clientes) ----------
 let rascunho;
 let editado = false;
 
@@ -655,7 +662,7 @@ $("cfgAberto").addEventListener("change", () => { atualizarTextoAberto(); marcar
 ["cfgAviso", "cfgTaxaCard", "cfgWhatsPed"].forEach((id) => $(id).addEventListener("input", marcar));
 $("btnDesfazerCardapio").addEventListener("click", () => {
   renderEditorCardapio();
-  $("cardStatus").textContent = "Alterações desfeitas.";
+  statusCardapio("Alterações desfeitas.");
 });
 
 function statusCardapio(msg, tipo = "") {
@@ -691,55 +698,97 @@ $("btnSalvarCardapio").addEventListener("click", async () => {
   atualizarFormulario();
   renderEditorCardapio();
 
-  // 2) publica no site
-  const cfg = lerConfig();
-  if (!cfg.token) {
-    statusCardapio("Salvo neste celular. Para atualizar o site, configure a Publicação do site em Ajustes.", "erro");
-    toast("Salvo no app. O site ainda não foi atualizado.");
-    return;
-  }
+  // 2) publica para os clientes e os outros aparelhos da loja
   const b = $("btnSalvarCardapio");
   b.disabled = true;
   b.textContent = "Publicando…";
   try {
-    await publicarCardapio(publico, { token: cfg.token, repo: cfg.repo || REPO_PADRAO });
+    await publicar();
     const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-    statusCardapio(`Publicado às ${hora}. O site atualiza em 1 a 2 minutos.`, "ok");
+    statusCardapio(`Publicado às ${hora}. Os clientes já veem este cardápio.`, "ok");
     toast("Cardápio publicado.");
   } catch (e) {
-    statusCardapio("Salvo no app, mas não publicou: " + e.message, "erro");
-    toast(e.message, true);
+    avisarNaoPublicou(e);
   } finally {
     b.disabled = false;
-    b.textContent = "Salvar e publicar no site";
+    b.textContent = "Salvar e publicar";
   }
 });
 
-// ---------- publicação: código de acesso ----------
-$("btnPubSalvar").addEventListener("click", async () => {
-  const atual = lerConfig();
-  const digitado = $("pubToken").value.trim();
-  const token = digitado && !digitado.startsWith("•") ? digitado : atual.token;
-  const repo = $("pubRepo").value.trim() || REPO_PADRAO;
-  $("pubStatus").textContent = "Testando…";
-  try {
-    await testarAcesso({ token, repo });
-    salvarConfig({ token, repo });
-    preencherAjustes();
-    $("pubStatus").textContent = "Tudo certo: este celular já pode publicar o cardápio.";
-    toast("Publicação configurada.");
-  } catch (e) {
-    $("pubStatus").textContent = e.message;
-    toast(e.message, true);
+// ---------- cardápio publicado (Firebase): o mesmo em todos os aparelhos ----------
+let usuarioLoja = null;   // conta da loja conectada
+let publicado;            // undefined = ainda não sei; null = nunca foi publicado
+
+function assinaturaLocal() {
+  try { return assinatura(montarCardapioPublico(store.estado)); } catch { return null; }
+}
+
+/** Publica o que está salvo neste aparelho. Entra na conta da loja se precisar. */
+async function publicar() {
+  if (!nuvemConfigurada()) throw new Error("Os pedidos online não estão configurados.");
+  if (!usuarioLoja) {
+    const u = await entrarComGoogle();
+    if (!ehContaDaLoja(u)) throw new Error(`Entre com a conta da loja (${emailLoja()}).`);
   }
-});
-$("btnPubApagar").addEventListener("click", () => {
-  apagarConfig();
+  const c = JSON.parse(JSON.stringify(montarCardapioPublico(store.estado)));
+  await gravarCardapio(c);
+  publicado = c;
+  salvarBase(c);
+  $("cardConflito").hidden = true;
+}
+
+function avisarNaoPublicou(e) {
+  statusCardapio("Salvo neste aparelho, mas o link ainda mostra o cardápio anterior. " + (e?.message || e), "erro");
+  toast("Não consegui publicar o cardápio.", true);
+}
+
+/** Troca o cardápio deste aparelho pelo publicado. */
+function usarPublicado() {
+  const novo = aplicarPublicado(store.estado, publicado);
+  store.estado.loja = novo.loja;
+  store.estado.cardapio = novo.cardapio;
+  if (!store.salvar()) { toast("Não consegui salvar o cardápio neste aparelho.", true); return false; }
+  salvarBase(publicado);
+  $("cardConflito").hidden = true;
+  $("nomeLoja").textContent = loja().nome;
   preencherAjustes();
-  toast("Código de acesso removido deste celular.");
+  itemAtual = itemVazio();
+  renderMontagem();
+  $("taxa").value = loja().taxaEntrega;
+  atualizarFormulario();
+  return true;
+}
+
+/** Compara este aparelho com o publicado e acerta, sem nunca apagar mudança feita aqui. */
+function conferirPublicado() {
+  if (publicado === undefined) return;
+  const acao = decidirSincronia({ nuvem: publicado, local: montarCardapioPublico(store.estado), base: lerBase() });
+  $("cardConflito").hidden = acao !== "conflito";
+  if (acao === "nao-publicado") {
+    if (!editado) statusCardapio("Este cardápio ainda não foi publicado. Confira os preços e toque em Salvar e publicar.", "erro");
+  } else if (acao === "igual") {
+    salvarBase(publicado);
+  } else if (acao === "aplicar") {
+    if (!usarPublicado()) return;
+    if (editado) {
+      statusCardapio("O cardápio mudou em outro aparelho. Se você publicar, vale o que está nesta tela. Para ver o novo, toque em Desfazer alterações.", "erro");
+    } else {
+      renderEditorCardapio();
+      statusCardapio("Cardápio atualizado por outro aparelho da loja.", "ok");
+      toast("Cardápio atualizado.");
+    }
+  } else {
+    toast("O cardápio deste aparelho está diferente do que os clientes veem. Abra a aba Cardápio.", true);
+  }
+}
+
+$("btnUsarPublicado").addEventListener("click", () => {
+  if (!publicado || !confirm("As mudanças feitas só neste aparelho serão perdidas. Continuar?")) return;
+  if (!usarPublicado()) return;
+  renderEditorCardapio();
+  statusCardapio("Agora este aparelho usa o mesmo cardápio dos clientes.", "ok");
 });
 
-// ---------- backup ----------
 $("btnExportar").addEventListener("click", () => {
   const blob = new Blob([store.exportar()], { type: "application/json" });
   const a = h("a", { href: URL.createObjectURL(blob), download: `backup-sonho-gelado-${hojeISO()}.json` });
@@ -758,6 +807,8 @@ $("arqImportar").addEventListener("change", async (e) => {
     preencherAjustes();
     limparNovoPedido();
     $("nomeLoja").textContent = loja().nome;
+    renderEditorCardapio();
+    conferirPublicado();
   } catch (err) {
     toast("Arquivo inválido: " + err.message, true);
   }
@@ -871,27 +922,6 @@ $("btnCompartilharLink").addEventListener("click", async () => {
   if (navigator.share) { try { await navigator.share(dados); } catch { /* cancelou */ } }
   else copiar(linkCardapio());
 });
-$("btnSyncCardapio").addEventListener("click", async () => {
-  try {
-    const r = await fetch("../cardapio.json", { cache: "no-cache" });
-    if (!r.ok) throw new Error("não encontrei o cardápio do site");
-    const c = normalizarCardapioPublico(await r.json());
-    if (!confirm(`Substituir o cardápio do app pelo do site (${c.tamanhos.length} tamanhos, ${c.adicionais.length} adicionais)?`)) return;
-    store.estado.cardapio = { tamanhos: c.tamanhos, complementos: c.complementos, adicionais: c.adicionais };
-    Object.assign(loja(), { taxaEntrega: c.loja.taxaEntrega, aberto: c.loja.aberto, aviso: c.loja.aviso });
-    renderEditorCardapio();
-    store.salvar();
-    itemAtual = itemVazio();
-    renderMontagem();
-    preencherAjustes();
-    $("taxa").value = loja().taxaEntrega;
-    atualizarFormulario();
-    toast("Cardápio atualizado.");
-  } catch (e) {
-    toast("Não consegui atualizar: " + e.message, true);
-  }
-});
-
 // ======================================================================
 // Início
 // ======================================================================
@@ -902,6 +932,8 @@ if (new URLSearchParams(location.search).get("ativar") === "loja") {
   history.replaceState(null, "", location.pathname);
 }
 const ehLoja = dispositivoEhLoja();
+// o código de acesso do GitHub (publicação antiga) não é mais usado: não fica guardado no aparelho
+try { localStorage.removeItem("sonhogelado.publicacao"); } catch { /* sem storage */ }
 if (!ehLoja) {
   document.body.classList.add("bloqueado");
   $("portao").hidden = false;
@@ -976,6 +1008,7 @@ function statusOnline(texto, classe = "") {
 }
 
 let pararEscuta = null;
+let pararCardapio = null;
 let filaOnline = Promise.resolve();
 
 /** Um pedido novo da nuvem: reivindica, recalcula preços, salva, alarme e imprime. */
@@ -986,9 +1019,11 @@ function receberPedidoOnline(doc) {
     if (!ganhou) return; // outra janela já pegou este pedido
     let cru;
     try { cru = sanitizarPedidoCliente(doc.dados); } catch (e) { log("Pedido online inválido: " + e.message, true); return; }
-    const { pedido, avisos } = reprecificar(cru, cardapio());
+    // vale o preço que os clientes veem, mesmo que este aparelho tenha mudança não publicada
+    const vigente = publicado || montarCardapioPublico(store.estado);
+    const { pedido, avisos } = reprecificar(cru, vigente);
     const salvo = store.adicionarPedido({
-      ...pedido, origem: "site", taxaEntrega: pedido.entrega ? loja().taxaEntrega : 0, avisos,
+      ...pedido, origem: "site", taxaEntrega: pedido.entrega ? vigente.loja.taxaEntrega : 0, avisos,
     });
     anotarNumero(doc.id, salvo.numero).catch(() => {});
     backupNoPC();
@@ -1001,6 +1036,16 @@ function receberPedidoOnline(doc) {
   return filaOnline;
 }
 
+/** Começa a ouvir o cardápio publicado; resolve na primeira resposta (ou em 5 s, para não segurar pedidos). */
+function cardapioChegou() {
+  return new Promise((pronto) => {
+    setTimeout(pronto, 5000);
+    ouvirCardapio((c) => { publicado = c; conferirPublicado(); pronto(); }, (e) => { log("Cardápio publicado: " + e.message, true); pronto(); })
+      .then((parar) => { pararCardapio = parar; })
+      .catch((e) => { log("Cardápio publicado: " + e.message, true); pronto(); });
+  });
+}
+
 async function iniciarOnline() {
   if (!nuvemConfigurada()) { statusOnline("Pedidos online não configurados."); return; }
   const c = cfgOnline();
@@ -1010,6 +1055,9 @@ async function iniciarOnline() {
     await aoMudarLogin((u) => {
       pararEscuta?.();
       pararEscuta = null;
+      pararCardapio?.();
+      pararCardapio = null;
+      usuarioLoja = ehContaDaLoja(u) ? u : null;
       $("btnSairGoogle").hidden = !u;
       $("btnEntrarGoogle").hidden = !!u;
       if (!u) { statusOnline("Desconectado. Toque em Entrar com a conta da loja para receber pedidos online.", "online-erro"); return; }
@@ -1017,10 +1065,11 @@ async function iniciarOnline() {
         statusOnline(`A conta ${u.email} não é a da loja${emailLoja() ? ` (${emailLoja()})` : ""}. Saia e entre com a conta certa.`, "online-erro");
         return;
       }
-      ouvirPedidosNovos(receberPedidoOnline, (e) => {
+      // o cardápio publicado chega antes dos pedidos, para o preço ser o que o cliente viu
+      cardapioChegou().then(() => ouvirPedidosNovos(receberPedidoOnline, (e) => {
         statusOnline("Conexão com os pedidos online caiu: " + (e?.message || e), "online-erro");
         toast("Pedidos online desconectados. Veja Ajustes.", true);
-      }).then((p) => {
+      })).then((p) => {
         pararEscuta = p;
         statusOnline(`Recebendo pedidos online em tempo real (${u.email}).`, "online-ok");
       }).catch((e) => statusOnline("Não consegui ouvir os pedidos: " + e.message, "online-erro"));

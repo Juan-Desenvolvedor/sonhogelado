@@ -5,7 +5,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 
 ## Comandos
 - Testes: `npm test` (node --test, Node 20+) e `python3 -m unittest discover ponte`
-- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py` e `python3 tests/e2e_cardapio.py` (Playwright)
+- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py`, `python3 tests/e2e_cardapio.py` e `python3 tests/e2e_publicar.py` (Playwright)
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
@@ -18,7 +18,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/pedido.js`: regras do pedido, vias de impressão, WhatsApp, fechamento (puro).
 - `js/store.js`: localStorage + backup; `normalizar()` valida tudo que entra.
 - `js/pedidoweb.js`: mensagem do cliente + link curto #p= (base62, deflate, CRC16) e leitura dela; preços sempre recalculados.
-- `js/publicar.js`: grava cardapio.json via API do GitHub. Token só em localStorage próprio, nunca no backup nem na tela.
+- `js/publicar.js`: cardápio publicado (puro): montar, validar, comparar aparelhos (`decidirSincronia`) e ler por REST. A gravação fica em `nuvem.js`.
 - `js/acesso.js`: portão do app da loja (só o aparelho da loja; recuperação por /loja/?ativar=loja). Não protege segredo: os dados já ficam só no aparelho.
 - `js/modelos.js`: páginas de teste da impressora.
 - `js/app.js`: só a ligação com a interface.
@@ -34,11 +34,13 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - Ao adicionar um arquivo novo, inclua-o na lista `ARQUIVOS` de `loja/sw.js` e incremente `VERSAO`.
 - Interface pensada para uso rápido: botões grandes (≥ 44 px), poucas telas, nada de jargão.
 - Valores em reais como número; sempre arredondar em centavos (`arred`).
-- O service worker só intercepta GET do próprio site (nunca a API do GitHub).
+- O service worker só intercepta GET do próprio site (nunca o Firebase).
 
 ## Pedidos online (Firebase)
 - `js/firebase-config.js` (config pública) + `js/nuvem.js` (SDK por CDN, carregado sob demanda).
 - Cliente grava em `pedidos` (status "novo"); o app da loja, logado com `EMAIL_LOJA` (Google), ouve em
   tempo real, reivindica por transação (sem impressão dupla), recalcula preços e imprime sozinho.
+- Cardápio publicado: documento `publico/cardapio` (`json` em texto). A loja grava logada; cliente e outros aparelhos leem.
+  `cardapio.json` só vale enquanto nada foi publicado. Mudança não publicada de um aparelho nunca é apagada sozinha.
 - Segurança: `firestore.rules` (colar no console). Sem `EMAIL_LOJA` o cardápio volta ao WhatsApp.
 - Teste: `tests/e2e_online.py` com SDK falso em `tests/fakes/` (localStorage + BroadcastChannel).

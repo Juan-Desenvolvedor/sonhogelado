@@ -49,6 +49,7 @@ def main():
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
         ctx.add_init_script(FAKE_BT)
         page = ctx.new_page()
+        page.route("https://www.gstatic.com/firebasejs/**", lambda r: r.fulfill(content_type="text/javascript", body="export {};"))  # sem Firebase neste teste
         page.on("pageerror", lambda e: erros.append(str(e)))
         # a busca pela ponte USB (127.0.0.1:9101) falha de propósito quando não há ponte
         page.on("console", lambda m: m.type == "error" and "ERR_CONNECTION_REFUSED" not in m.text and erros.append(m.text))
@@ -150,7 +151,7 @@ def main():
         page.click("#addComplemento")
         page.locator("#edComplementos input").last.fill("Castanha")
         page.click("#btnSalvarCardapio")
-        assert "configure a Publicação" in page.inner_text("#cardStatus"), page.inner_text("#cardStatus")
+        page.wait_for_function("document.querySelector('#cardStatus').textContent.includes('Salvo neste aparelho, mas o link ainda mostra')", timeout=15000)
         page.screenshot(path=f"{SAIDA}/05-ajustes.png", full_page=True)
         page.reload()
         page.wait_for_timeout(500)
