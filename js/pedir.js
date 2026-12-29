@@ -1,11 +1,14 @@
 // pedir.js — cardápio digital do cliente: monta o pedido e envia pelo WhatsApp da loja.
 import { brl, subtotalItem, calcularTotais, validarItem } from "./pedido.js";
-import { mensagemParaLoja, normalizarCardapioPublico, codigoLink } from "./pedidoweb.js";
+import { mensagemParaLoja, codigoLink, reprecificar } from "./pedidoweb.js";
 import { nuvemConfigurada, enviarPedidoOnline } from "./nuvem.js";
+import { FIREBASE_CONFIG } from "./firebase-config.js";
+import { buscarCardapioPublicado } from "./publicar.js";
 import { gerarPix } from "./pix.js";
 
 const $ = (id) => document.getElementById(id);
 let cardapio;
+let enviando = false;
 const pedido = { origem: "whatsapp", entrega: true, pagamento: "pix", itens: [], cliente: {} };
 let item = { tamanhoId: null, complementos: [], adicionais: [], qtd: 1 };
 
@@ -217,6 +220,7 @@ async function enviar() {
   // 1) pedido online: cai direto no app da loja e imprime sozinho
   if (nuvemConfigurada() && cardapio.loja.pedidosOnline !== false) {
     const b = $("btnEnviar");
+    enviando = true;
     b.disabled = true;
     const rotulo = b.lastChild.textContent;
     b.lastChild.textContent = "Enviando…";
@@ -228,6 +232,7 @@ async function enviar() {
       toast("Não consegui enviar online. Vamos mandar pelo WhatsApp.", true);
       await new Promise((r) => setTimeout(r, 1200));
     } finally {
+      enviando = false;
       b.disabled = false;
       b.lastChild.textContent = rotulo;
     }
@@ -267,26 +272,48 @@ function mostrarEnviado(msg, total) {
 $("btnNovoPedido").addEventListener("click", () => location.reload());
 
 // ---------- início ----------
+const buscar = () => buscarCardapioPublicado({ nuvem: nuvemConfigurada() ? FIREBASE_CONFIG : null });
+
 async function iniciar() {
   try {
-    const r = await fetch("cardapio.json", { cache: "no-cache" });
-    if (!r.ok) throw new Error(r.status);
-    cardapio = normalizarCardapioPublico(await r.json());
+    cardapio = await buscar();
   } catch {
     $("carregando").hidden = true;
     $("erroCardapio").hidden = false;
     return;
   }
-  $("nomeLoja").textContent = cardapio.loja.nome;
-  document.title = `${cardapio.loja.nome} — Faça seu pedido`;
-  const aviso = !cardapio.loja.aberto ? "Estamos fechados no momento." : cardapio.loja.aviso;
-  if (aviso) { $("avisoLoja").textContent = aviso; $("avisoLoja").hidden = false; }
-  $("infoTaxa").textContent = `Taxa de entrega: ${brl(cardapio.loja.taxaEntrega)}.`;
   $("carregando").hidden = true;
   $("conteudo").hidden = false;
   $("barraTotal").hidden = false;
+  mostrarCardapio();
+}
+
+function mostrarCardapio() {
+  $("nomeLoja").textContent = cardapio.loja.nome;
+  document.title = `${cardapio.loja.nome} — Faça seu pedido`;
+  const aviso = !cardapio.loja.aberto ? "Estamos fechados no momento." : cardapio.loja.aviso;
+  $("avisoLoja").textContent = aviso;
+  $("avisoLoja").hidden = !aviso;
+  $("infoTaxa").textContent = `Taxa de entrega: ${brl(cardapio.loja.taxaEntrega)}.`;
   $("btnEnviar").disabled = !cardapio.loja.aberto;
   renderMontagem();
   atualizar();
 }
+
+/** Quem volta para o link já aberto (aba antiga, atalho) vê o cardápio de agora, sem recarregar. */
+async function conferirCardapio() {
+  if (document.visibilityState !== "visible" || !cardapio || enviando || !$("enviado").hidden) return;
+  let novo;
+  try { novo = await buscar(); } catch { return; } // sem internet: fica como está
+  if (enviando || !$("enviado").hidden || JSON.stringify(novo) === JSON.stringify(cardapio)) return;
+  cardapio = novo;
+  if (!tamanho()) item.tamanhoId = null;
+  item.complementos = item.complementos.filter((c) => novo.complementos.includes(c)).slice(0, tamanho()?.gratis ?? 0);
+  item.adicionais = novo.adicionais.filter((a) => item.adicionais.some((x) => x.nome === a.nome)).map((a) => ({ ...a }));
+  const tinhaItens = pedido.itens.length > 0;
+  pedido.itens = reprecificar(pedido, novo).pedido.itens;
+  mostrarCardapio();
+  toast(tinhaItens ? "O cardápio mudou. Confira os preços do seu pedido." : "Cardápio atualizado.");
+}
+document.addEventListener("visibilitychange", conferirCardapio);
 iniciar();

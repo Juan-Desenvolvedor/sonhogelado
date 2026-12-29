@@ -24,7 +24,21 @@ export async function addDoc(col, dados) {
 export function where(campo, op, valor) { return { campo, op, valor }; }
 export function query(col, ...conds) { return { col, conds }; }
 export function doc(_db, col, id) { return { col, id }; }
-export function onSnapshot(q, cb) {
+export function onSnapshot(q, ...args) {
+  const cb = args.find((a) => typeof a === "function");
+  if (q.id) { // um documento só
+    let antes;
+    const verificar = () => {
+      const d = ler()[q.id];
+      const txt = JSON.stringify(d) || "";
+      if (txt === antes) return;
+      antes = txt;
+      cb({ exists: () => !!d, data: () => d, metadata: { fromCache: false, hasPendingWrites: false } });
+    };
+    ouvintes.add(verificar);
+    setTimeout(verificar, 0);
+    return () => ouvintes.delete(verificar);
+  }
   const vistos = new Set();
   const verificar = () => {
     const d = ler();
@@ -42,10 +56,12 @@ export function onSnapshot(q, cb) {
   return () => ouvintes.delete(verificar);
 }
 export async function runTransaction(_db, fn) {
+  if (localStorage.getItem("fake.falhar") === "1") throw new Error("falha simulada");
   const d = ler();
   const tx = {
     get: async (ref) => ({ exists: () => !!d[ref.id], data: () => d[ref.id] }),
     update: (ref, patch) => { Object.assign(d[ref.id], Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, resolver(v)]))); },
+    set: (ref, dados) => { d[ref.id] = { ...Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, resolver(v)])), __col: ref.col }; },
   };
   const r = await fn(tx);
   gravar(d);

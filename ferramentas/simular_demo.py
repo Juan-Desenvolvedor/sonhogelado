@@ -46,6 +46,7 @@ def main():
 
         ctx_loja = b.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1080 / 390, locale="pt-BR", service_workers="block"); rotear(ctx_loja)
         ctx_loja.add_init_script(f"try{{localStorage.setItem('fake.email','{EMAIL}');localStorage.setItem('sonhogelado.dispositivo','loja')}}catch(e){{}}")
+        ctx_loja.add_init_script(path=str(REPO / "tests/fakes/firestore-rest.js"))
         # mesma origem: o canal falso (BroadcastChannel) só liga páginas do mesmo contexto
         ctx = ctx_loja
         loja = ctx.new_page()

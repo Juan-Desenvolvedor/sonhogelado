@@ -4,6 +4,7 @@
 import { FIREBASE_CONFIG, EMAIL_LOJA, SDK } from "./firebase-config.js";
 
 const COLECAO = "pedidos";
+const CARDAPIO = ["publico", "cardapio"];
 let carregando = null;
 
 // Só liga com o e-mail da loja definido: sem ele ninguém lê os pedidos, e o cliente
@@ -83,6 +84,39 @@ export async function aoMudarLogin(cb) {
 }
 
 export const ehContaDaLoja = (u) => !!u && !!EMAIL_LOJA && u.email?.toLowerCase() === EMAIL_LOJA.toLowerCase();
+
+/**
+ * Publica o cardápio para os clientes e os outros aparelhos da loja. Usa transação porque ela
+ * falha sem internet; um setDoc ficaria na fila e publicaria mais tarde sem ninguém ver.
+ */
+export async function gravarCardapio(cardapioPublico, ms = 12000) {
+  const { fs, db } = await comTempo(carregar(), ms, "Sem conexão com a internet.");
+  const ref = fs.doc(db, ...CARDAPIO);
+  try {
+    await comTempo(fs.runTransaction(db, async (tx) => {
+      tx.set(ref, { v: 1, json: JSON.stringify(cardapioPublico), atualizadoEm: fs.serverTimestamp() });
+    }), ms, "Sem conexão com a internet.");
+  } catch (e) {
+    if (e?.code === "permission-denied") throw new Error("A conta não tem permissão para publicar. Avise o Juan.");
+    if (e?.code === "unavailable") throw new Error("Sem conexão com a internet.");
+    throw e;
+  }
+}
+
+/** Escuta o cardápio publicado. cb(cardapio | null se nunca foi publicado). Retorna parar(). */
+export async function ouvirCardapio(cb, aoErro) {
+  const { fs, db } = await carregar();
+  let ultimo;
+  return fs.onSnapshot(fs.doc(db, ...CARDAPIO), { includeMetadataChanges: true }, (s) => {
+    if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; // só o que o servidor confirmou
+    const json = s.exists() ? s.data().json : null;
+    if (json === ultimo) return; // só mudou a conexão
+    ultimo = json;
+    let c;
+    try { c = JSON.parse(json); } catch (e) { aoErro?.(e); return; }
+    cb(c);
+  }, aoErro);
+}
 
 /** Escuta pedidos com status "novo". cb({id, dados, criadoEm}) para cada um. Retorna parar(). */
 export async function ouvirPedidosNovos(cb, aoErro) {

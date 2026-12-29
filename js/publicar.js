@@ -1,14 +1,10 @@
-// publicar.js — publica o cardápio no site (cardapio.json no GitHub) direto do app.
-// Sem servidor: usa a API do GitHub com um token "fine-grained" que só tem acesso
-// de escrita ao conteúdo deste repositório. O token fica salvo só no celular da loja
-// (fora do backup) e nunca é mostrado na tela.
+// publicar.js — cardápio publicado: o que vai para o cliente e como os aparelhos da loja se
+// mantêm iguais (puro, sem DOM). A gravação no Firebase fica em nuvem.js.
+import { normalizarCardapioPublico } from "./pedidoweb.js";
 
-export const REPO_PADRAO = "Juan-Desenvolvedor/sonhogelado";
-const REPO_ANTIGO = "Juan-Desenvolvedor/termica-58";
-export const ARQUIVO = "cardapio.json";
-const CHAVE_TOKEN = "sonhogelado.publicacao";
+const CHAVE_BASE = "sonhogelado.publicado";
 
-/** Monta o cardapio.json público a partir do estado do app (puro). */
+/** Monta o cardápio público a partir do estado do app (puro). */
 export function montarCardapioPublico(estado) {
   const { loja, cardapio } = estado;
   return {
@@ -37,88 +33,68 @@ export function validarCardapioPublico(c) {
   return erros;
 }
 
-function utf8ParaBase64(texto) {
-  const bytes = new TextEncoder().encode(texto);
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
-}
-
-// ---------- token (só neste aparelho) ----------
-export function lerConfig(storage = globalThis.localStorage) {
-  let cfg;
-  try { cfg = JSON.parse(storage.getItem(CHAVE_TOKEN)) || {}; } catch { return {}; }
-  if (cfg.repo === REPO_ANTIGO) cfg.repo = REPO_PADRAO; // repositório foi renomeado
-  return cfg;
-}
-export function salvarConfig(cfg, storage = globalThis.localStorage) {
-  try { storage.setItem(CHAVE_TOKEN, JSON.stringify(cfg)); return true; } catch { return false; }
-}
-export function apagarConfig(storage = globalThis.localStorage) {
-  try { storage.removeItem(CHAVE_TOKEN); } catch { /* ignora */ }
-}
-
-function erroGitHub(status) {
-  if (status === 401) return "O código de acesso está errado ou venceu. Gere um novo e cole em Ajustes.";
-  if (status === 403) return "O código de acesso não tem permissão de escrita neste repositório.";
-  if (status === 404) return "Repositório não encontrado. Confira o nome em Ajustes.";
-  if (status === 409 || status === 422) return "O site mudou ao mesmo tempo. Toque em publicar de novo.";
-  return `O GitHub recusou (erro ${status}). Tente de novo em instantes.`;
-}
+/** Texto que identifica o conteúdo de um cardápio público (para comparar dois). */
+export const assinatura = (c) => JSON.stringify(normalizarCardapioPublico(c));
 
 /**
- * Envia o cardapio.json para o GitHub. `fetchFn` é injetável para testes.
- * Retorna { commit } ou lança Error com mensagem em português.
+ * O que fazer quando chega o cardápio publicado. `base` é a assinatura do último cardápio
+ * que este aparelho publicou ou recebeu; sem ela, não dá para saber se há mudança só daqui.
+ *  - "nao-publicado": ainda não há cardápio no Firebase
+ *  - "igual": nada a fazer
+ *  - "aplicar": só o publicado mudou, pode trocar
+ *  - "conflito": este aparelho tem algo diferente que se perderia; a pessoa decide
  */
-export async function publicarCardapio(cardapioPublico, { token, repo = REPO_PADRAO, fetchFn = fetch } = {}) {
-  if (!token) throw new Error("Falta o código de acesso do site. Configure em Ajustes → Publicação do site.");
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Nome do repositório inválido.");
-  const url = `https://api.github.com/repos/${repo}/contents/${ARQUIVO}`;
-  const cab = {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-  };
-
-  let resp;
-  try {
-    resp = await fetchFn(url + "?ref=main", { headers: cab, cache: "no-store" });
-  } catch {
-    throw new Error("Sem internet para publicar. Tente de novo.");
-  }
-  let sha;
-  if (resp.status === 200) sha = (await resp.json()).sha;
-  else if (resp.status !== 404) throw new Error(erroGitHub(resp.status));
-
-  const corpo = {
-    message: "cardápio: atualizado pelo app da loja",
-    content: utf8ParaBase64(JSON.stringify(cardapioPublico, null, 2) + "\n"),
-    branch: "main",
-    ...(sha ? { sha } : {}),
-  };
-  try {
-    resp = await fetchFn(url, { method: "PUT", headers: { ...cab, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
-  } catch {
-    throw new Error("Sem internet para publicar. Tente de novo.");
-  }
-  if (resp.status !== 200 && resp.status !== 201) throw new Error(erroGitHub(resp.status));
-  const dados = await resp.json();
-  return { commit: dados.commit?.sha };
+export function decidirSincronia({ nuvem, local, base }) {
+  if (!nuvem) return "nao-publicado";
+  let daqui = null;
+  try { daqui = assinatura(local); } catch { /* cardápio local sem tamanhos */ }
+  if (assinatura(nuvem) === daqui) return "igual";
+  return base && daqui === base ? "aplicar" : "conflito";
 }
 
-/** Confere se o token consegue ler o repositório (botão "Testar"). */
-export async function testarAcesso({ token, repo = REPO_PADRAO, fetchFn = fetch }) {
-  if (!token) throw new Error("Cole o código de acesso primeiro.");
-  let r;
-  try {
-    r = await fetchFn(`https://api.github.com/repos/${repo}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
-    });
-  } catch {
-    throw new Error("Sem internet para testar.");
+/** Novo { loja, cardapio } com o conteúdo publicado, mantendo o que é só do aparelho. */
+export function aplicarPublicado({ loja, cardapio }, publicado) {
+  const c = normalizarCardapioPublico(publicado);
+  const { nome, taxaEntrega, aberto, aviso, whatsapp, pix } = c.loja;
+  return {
+    loja: {
+      ...loja, nome, taxaEntrega, aberto, aviso,
+      whatsappPedidos: whatsapp.replace(/^55(?=\d{10,11}$)/, ""),
+      ...(pix ? { pixChave: pix.chave, pixNome: pix.nome, cidade: pix.cidade } : { pixChave: "" }),
+    },
+    cardapio: { ...cardapio, tamanhos: c.tamanhos, complementos: c.complementos, adicionais: c.adicionais },
+  };
+}
+
+export function lerBase(storage = globalThis.localStorage) {
+  try { return storage.getItem(CHAVE_BASE); } catch { return null; }
+}
+export function salvarBase(publicado, storage = globalThis.localStorage) {
+  try { storage.setItem(CHAVE_BASE, assinatura(publicado)); } catch { /* sem storage */ }
+}
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Lê o cardápio publicado (REST do Firestore, sem carregar o SDK no celular do cliente).
+ * O cardapio.json só vale enquanto nada foi publicado (404) ou as regras novas não foram
+ * coladas no console (403). Se o Firebase falhar, lança erro: melhor não abrir do que
+ * mostrar preço antigo.
+ */
+export async function buscarCardapioPublicado({ nuvem, arquivo = "cardapio.json", fetchFn = fetch, espera = 800 } = {}) {
+  if (nuvem) {
+    const url = `https://firestore.googleapis.com/v1/projects/${nuvem.projectId}/databases/(default)/documents/publico/cardapio?key=${nuvem.apiKey}`;
+    const ler = async () => {
+      const r = await fetchFn(url, { cache: "no-store", signal: AbortSignal.timeout?.(8000) });
+      if (r.status === 404 || r.status === 403) return null;
+      if (!r.ok) throw new Error(`Firebase respondeu ${r.status}`);
+      return JSON.parse((await r.json()).fields.json.stringValue);
+    };
+    let c;
+    try { c = await ler(); } catch { await esperar(espera); c = await ler(); }
+    if (c) return normalizarCardapioPublico(c);
   }
-  if (r.status !== 200) throw new Error(erroGitHub(r.status));
-  const d = await r.json();
-  if (d.permissions && !d.permissions.push) throw new Error(erroGitHub(403));
-  return true;
+  const r = await fetchFn(arquivo, { cache: "no-cache" });
+  if (!r.ok) throw new Error("não encontrei o cardápio do site");
+  return normalizarCardapioPublico(await r.json());
 }
