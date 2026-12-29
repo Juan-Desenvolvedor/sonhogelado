@@ -1,7 +1,7 @@
 // pedir.js — cardápio digital do cliente: monta o pedido e envia pelo WhatsApp da loja.
 import { brl, subtotalItem, calcularTotais, validarItem, EXTRAS, limiteExtra, contarExtra, extrasDoItem } from "./pedido.js";
 import { mensagemParaLoja, codigoLink, reprecificar } from "./pedidoweb.js";
-import { nuvemConfigurada, enviarPedidoOnline } from "./nuvem.js";
+import { nuvemConfigurada, enviarPedidoOnline, ouvirSituacao } from "./nuvem.js";
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { buscarCardapioPublicado } from "./publicar.js";
 import { gerarPix } from "./pix.js";
@@ -216,7 +216,7 @@ function atualizar() {
   $("camposEndereco").hidden = !pedido.entrega;
   $("campoTroco").hidden = pedido.pagamento !== "dinheiro";
   $("infoPg").textContent = pedido.pagamento === "pix"
-    ? "O código Pix aparece assim que você enviar o pedido."
+    ? "O código Pix aparece assim que a loja confirmar o pedido."
     : pedido.pagamento === "cartao" ? "A maquininha vai com o entregador." : "";
 
   $("blocoCarrinho").hidden = pedido.itens.length === 0;
@@ -283,8 +283,13 @@ async function enviar() {
   if (pedido.pagamento === "dinheiro" && pedido.trocoPara && Number(pedido.trocoPara) < t.total) {
     return toast("O valor do troco é menor que o total.", true);
   }
+  // a página pode estar aberta há horas: confere se a loja ainda atende e se os preços valem
+  $("btnEnviar").disabled = true;
+  const mudou = await conferirCardapio(4000);
+  $("btnEnviar").disabled = !cardapio.loja.aberto;
+  if (mudou) return;
   const msg = await mensagemWhats();
-  // 1) pedido online: cai direto no app da loja e imprime sozinho
+  // 1) pedido online: cai direto no app da loja, que confirma com um toque
   if (nuvemConfigurada() && cardapio.loja.pedidosOnline !== false) {
     const b = $("btnEnviar");
     enviando = true;
@@ -292,8 +297,14 @@ async function enviar() {
     const rotulo = b.lastChild.textContent;
     b.lastChild.textContent = "Enviando…";
     try {
-      await enviarPedidoOnline(pedido);
-      mostrarEnviado(msg, t.total);
+      const id = await enviarPedidoOnline(pedido);
+      const pix = pedido.pagamento === "pix" && cardapio.loja.pix;
+      const meu = {
+        id, quando: Date.now(), total: t.total, whats: linkWhats(msg),
+        pix: pix ? gerarPix({ chave: pix.chave, nome: pix.nome, cidade: pix.cidade, valor: t.total }) : "",
+      };
+      guardarMeuPedido(meu);
+      mostrarEnviado(meu);
       return;
     } catch {
       toast("Não consegui enviar online. Vamos mandar pelo WhatsApp.", true);
@@ -316,32 +327,76 @@ async function mensagemWhats() {
 
 const linkWhats = (msg) => `https://wa.me/${cardapio.loja.whatsapp}?text=${encodeURIComponent(msg)}`;
 
-function mostrarEnviado(msg, total) {
+// O pedido enviado fica guardado só nesta aba: ir ao app do banco e voltar pode recarregar a página.
+const CHAVE_MEU = "sonhogelado.meupedido";
+function guardarMeuPedido(meu) {
+  try {
+    if (meu) sessionStorage.setItem(CHAVE_MEU, JSON.stringify(meu));
+    else sessionStorage.removeItem(CHAVE_MEU);
+  } catch { /* sem storage */ }
+}
+function meuPedido() {
+  try {
+    const meu = JSON.parse(sessionStorage.getItem(CHAVE_MEU));
+    return meu?.id && Date.now() - meu.quando < 3 * 3600e3 ? meu : null;
+  } catch { return null; }
+}
+
+const DEMORA = 5 * 60e3;
+/** Título, texto e se já pode pagar, conforme a resposta da loja. */
+const SITUACOES = {
+  enviado: ["Pedido enviado", "Aguardando a loja confirmar. Deixe esta tela aberta.", false],
+  demorou: ["Pedido enviado", "A loja ainda não confirmou. Chame no WhatsApp para garantir seu pedido.", false],
+  // não deu para acompanhar a resposta: não promete nada e deixa pagar, como era antes
+  semResposta: ["Pedido enviado", "Para ter certeza de que a loja viu, chame no WhatsApp.", true],
+  recebido: ["Pedido recebido ✔", "A loja confirmou seu pedido.", true],
+  recusado: ["Pedido não aceito", "A loja não pôde aceitar este pedido. Não faça o pagamento. Fale com ela no WhatsApp.", false],
+};
+
+function mostrarEnviado(meu) {
   $("toast").hidden = true;
   $("conteudo").hidden = true;
   $("barraTotal").hidden = true;
-  $("enviadoTotal").textContent = brl(total);
-  $("enviadoWhats").href = linkWhats(msg);
-  const pix = cardapio.loja.pix;
-  if (pedido.pagamento === "pix" && pix) {
-    const codigo = gerarPix({ chave: pix.chave, nome: pix.nome, cidade: pix.cidade, valor: total });
-    $("enviadoPixCodigo").value = codigo;
-    $("enviadoPix").hidden = false;
-    $("btnCopiarPix").onclick = async () => {
-      try { await navigator.clipboard.writeText(codigo); toast("Código Pix copiado. Cole no app do seu banco."); }
-      catch { $("enviadoPixCodigo").select(); toast("Segure no código e copie.", true); }
-    };
-  }
+  $("enviadoTotal").textContent = brl(meu.total);
+  $("enviadoWhats").href = meu.whats;
+  $("enviadoPixCodigo").value = meu.pix;
+  $("btnCopiarPix").onclick = async () => {
+    try { await navigator.clipboard.writeText(meu.pix); toast("Código Pix copiado. Cole no app do seu banco."); }
+    catch { $("enviadoPixCodigo").select(); toast("Segure no código e copie.", true); }
+  };
+  let respondido = false;
+  const situacao = (s) => {
+    const [titulo, texto, podePagar] = SITUACOES[s];
+    $("enviado").dataset.situacao = s;
+    $("enviadoTitulo").textContent = titulo;
+    $("enviadoTexto").textContent = texto;
+    $("enviadoPix").hidden = !(meu.pix && podePagar);
+    $("enviadoEsperaPix").hidden = !(meu.pix && (s === "enviado" || s === "demorou"));
+  };
+  situacao("enviado");
+  setTimeout(() => { if (!respondido) situacao("demorou"); }, Math.max(0, meu.quando + DEMORA - Date.now()));
+  const semResposta = () => { if (!respondido) { respondido = true; situacao("semResposta"); } };
+  ouvirSituacao(meu.id, (s) => {
+    if (s !== "recebido" && s !== "recusado") return;
+    respondido = true;
+    situacao(s);
+  }, semResposta).catch(semResposta);
   $("enviado").hidden = false;
   window.scrollTo({ top: 0 });
 }
 
-$("btnNovoPedido").addEventListener("click", () => location.reload());
+$("btnNovoPedido").addEventListener("click", () => { guardarMeuPedido(null); location.reload(); });
 
 // ---------- início ----------
 const buscar = () => buscarCardapioPublicado({ nuvem: nuvemConfigurada() ? FIREBASE_CONFIG : null });
 
 async function iniciar() {
+  const meu = meuPedido();
+  if (meu) {
+    $("carregando").hidden = true;
+    mostrarEnviado(meu);
+    return;
+  }
   try {
     cardapio = await buscar();
   } catch {
@@ -358,7 +413,12 @@ async function iniciar() {
 function mostrarCardapio() {
   $("nomeLoja").textContent = cardapio.loja.nome;
   document.title = `${cardapio.loja.nome} — Faça seu pedido`;
-  const aviso = !cardapio.loja.aberto ? "Estamos fechados no momento." : cardapio.loja.aviso;
+  const { aberto } = cardapio.loja;
+  $("estadoLoja").textContent = aberto ? "Aberta agora" : "Fechada agora";
+  $("estadoLoja").className = "estado-loja " + (aberto ? "aberta" : "fechada");
+  $("estadoLoja").hidden = false;
+  $("btnEnviar").lastChild.textContent = aberto ? "Enviar pedido" : "Loja fechada";
+  const aviso = [aberto ? "" : "Estamos fechados no momento.", cardapio.loja.aviso].filter(Boolean).join(" ");
   $("avisoLoja").textContent = aviso;
   $("avisoLoja").hidden = !aviso;
   $("infoTaxa").textContent = `Taxa de entrega: ${brl(cardapio.loja.taxaEntrega)}.`;
@@ -367,12 +427,18 @@ function mostrarCardapio() {
   atualizar();
 }
 
-/** Quem volta para o link já aberto (aba antiga, atalho) vê o cardápio de agora, sem recarregar. */
-async function conferirCardapio() {
-  if (document.visibilityState !== "visible" || !cardapio || enviando || !$("enviado").hidden) return;
+/**
+ * Quem volta para o link já aberto (aba antiga, atalho) vê o cardápio de agora, sem recarregar.
+ * Retorna true se algo mudou.
+ */
+async function conferirCardapio(limite = 20000) {
+  if (document.visibilityState !== "visible" || !cardapio || enviando || !$("enviado").hidden) return false;
   let novo;
-  try { novo = await buscar(); } catch { return; } // sem internet: fica como está
-  if (enviando || !$("enviado").hidden || JSON.stringify(novo) === JSON.stringify(cardapio)) return;
+  try {
+    novo = await Promise.race([buscar(), new Promise((_, rej) => { setTimeout(rej, limite); })]);
+  } catch { return false; } // sem internet: fica como está
+  if (enviando || !$("enviado").hidden || JSON.stringify(novo) === JSON.stringify(cardapio)) return false;
+  const estavaAberta = cardapio.loja.aberto;
   cardapio = novo;
   if (!tamanho()) item.tamanhoId = null;
   item.complementos = item.complementos.filter((c) => novo.complementos.includes(c)).slice(0, tamanho()?.gratis ?? 0);
@@ -382,7 +448,12 @@ async function conferirCardapio() {
   const tinhaItens = pedido.itens.length > 0;
   pedido.itens = reprecificar(pedido, novo).pedido.itens;
   mostrarCardapio();
-  toast(tinhaItens ? "O cardápio mudou. Confira os preços do seu pedido." : "Cardápio atualizado.");
+  if (estavaAberta && !novo.loja.aberto) toast("A loja fechou. O pedido não foi enviado.", true);
+  else if (!estavaAberta && novo.loja.aberto) toast("A loja abriu. Você já pode pedir.");
+  else toast(tinhaItens ? "O cardápio mudou. Confira os preços do seu pedido." : "Cardápio atualizado.");
+  return true;
 }
-document.addEventListener("visibilitychange", conferirCardapio);
+document.addEventListener("visibilitychange", () => conferirCardapio());
+// com a loja fechada, a página descobre sozinha quando ela abre
+setInterval(() => { if (cardapio && !cardapio.loja.aberto) conferirCardapio(); }, 60000);
 iniciar();

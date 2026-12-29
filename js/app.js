@@ -12,7 +12,7 @@ import { dispositivoEhLoja, ativarLoja } from "./acesso.js";
 import { decodificar, reprecificar, lerMensagem, lerCodigoLink, acharCodigoLink, sanitizarPedidoCliente } from "./pedidoweb.js";
 import {
   nuvemConfigurada, emailLoja, entrarComGoogle, sair, aoMudarLogin, ehContaDaLoja,
-  ouvirPedidosNovos, reivindicar, anotarNumero, gravarCardapio, ouvirCardapio,
+  ouvirPedidosNovos, reivindicar, avisarCliente, anotarNumero, gravarCardapio, gravarAberto, ouvirCardapio,
 } from "./nuvem.js";
 import {
   montarCardapioPublico, validarCardapioPublico, assinatura, decidirSincronia, aplicarPublicado,
@@ -794,7 +794,43 @@ async function publicar() {
   publicado = c;
   salvarBase(c);
   $("cardConflito").hidden = true;
+  mostrarAberta();
 }
+
+// ---------- loja aberta ou fechada, com um toque no topo ----------
+const lojaAberta = () => publicado?.loja?.aberto !== false;
+
+function mostrarAberta() {
+  const b = $("btnAberta");
+  b.hidden = !usuarioLoja || !publicado; // sem isso não dá para saber o que o cliente vê
+  b.classList.toggle("fechada", !lojaAberta());
+  $("txtBtnAberta").textContent = lojaAberta() ? "Loja aberta" : "Loja fechada";
+  $("dicaBtnAberta").textContent = lojaAberta() ? "Toque para fechar" : "Toque para abrir";
+}
+
+$("btnAberta").addEventListener("click", async () => {
+  const abrir = !lojaAberta();
+  if (!confirm(abrir ? "Abrir a loja? Os clientes vão poder enviar pedidos."
+    : "Fechar a loja? Os clientes não vão conseguir enviar pedidos.")) return;
+  const antes = loja().aberto;
+  $("btnAberta").disabled = true;
+  loja().aberto = abrir; // antes de gravar: o aviso do servidor já encontra este aparelho igual
+  try {
+    publicado = await gravarAberto(abrir);
+    store.salvar();
+    $("cfgAberto").checked = abrir;
+    atualizarTextoAberto();
+    if (!editado) renderEditorCardapio();
+    conferirPublicado();
+    toast(abrir ? "Loja aberta para os clientes." : "Loja fechada para os clientes.");
+  } catch (e) {
+    loja().aberto = antes;
+    toast("Não consegui mudar. " + (e?.message || e), true);
+  } finally {
+    $("btnAberta").disabled = false;
+    mostrarAberta();
+  }
+});
 
 function avisarNaoPublicou(e) {
   statusCardapio("Salvo neste aparelho, mas o link ainda mostra o cardápio anterior. " + (e?.message || e), "erro");
@@ -1030,7 +1066,7 @@ async function iniciarImpressora() {
 if (ehLoja) iniciarImpressora();
 
 // ======================================================================
-// Pedidos online em tempo real (Firebase): alarme + impressão automática
+// Pedidos online em tempo real (Firebase): alarme até a loja aceitar, depois imprime
 // ======================================================================
 const CHAVE_ONLINE = "sonhogelado.online";
 function cfgOnline() {
@@ -1068,38 +1104,125 @@ function statusOnline(texto, classe = "") {
 
 let pararEscuta = null;
 let pararCardapio = null;
-let filaOnline = Promise.resolve();
+let filaImpressao = Promise.resolve();
+const pendentes = new Map(); // id → pedido esperando a loja aceitar
+const respondendo = new Set();
+let repetirAlarme = null;
 
-/** Um pedido novo da nuvem: reivindica, recalcula preços, salva, alarme e imprime. */
-function receberPedidoOnline(doc) {
-  filaOnline = filaOnline.then(async () => {
-    let ganhou = false;
-    try { ganhou = await reivindicar(doc.id); } catch (e) { log("Nuvem: " + e.message, true); return; }
-    if (!ganhou) return; // outra janela já pegou este pedido
-    let cru;
-    try { cru = sanitizarPedidoCliente(doc.dados); } catch (e) { log("Pedido online inválido: " + e.message, true); return; }
-    // vale o preço que os clientes veem, mesmo que este aparelho tenha mudança não publicada
-    const vigente = publicado || montarCardapioPublico(store.estado);
-    const { pedido, avisos } = reprecificar(cru, vigente);
-    const salvo = store.adicionarPedido({
-      ...pedido, origem: "site", taxaEntrega: pedido.entrega ? vigente.loja.taxaEntrega : 0, avisos,
-    });
-    anotarNumero(doc.id, salvo.numero).catch(() => {});
-    backupNoPC();
-    tocarAlarme();
-    toast(`Novo pedido ${numeroFormatado(salvo.numero)} — ${salvo.cliente.nome || "cliente"}`);
-    for (const a of avisos) log(`${numeroFormatado(salvo.numero)}: ${a}`, true);
-    if (document.getElementById("tela-pedidos").classList.contains("ativa")) renderPedidos();
-    if (cfgOnline().auto) await imprimir(viasDoPedido(salvo, loja(), logoRaster));
-  });
-  return filaOnline;
+/** Recalcula com o preço que os clientes veem, mesmo que este aparelho tenha mudança não publicada. */
+function calcularOnline(cru) {
+  const vigente = publicado || montarCardapioPublico(store.estado);
+  const { pedido, avisos } = reprecificar(cru, vigente);
+  return { ...pedido, origem: "site", taxaEntrega: pedido.entrega ? vigente.loja.taxaEntrega : 0, avisos };
+}
+
+const responderCliente = (id, status) => avisarCliente(id, status)
+  .catch((e) => log("O cliente não viu a resposta do pedido: " + e.message, true));
+
+/** Chegou um pedido do cardápio: mostra e toca o alarme até alguém responder. */
+function chegouPedidoOnline(doc) {
+  let cru;
+  try { cru = sanitizarPedidoCliente(doc.dados); } catch (e) {
+    log("Pedido online inválido: " + e.message, true);
+    reivindicar(doc.id, "recusado").then((ok) => ok && responderCliente(doc.id, "recusado")).catch(() => {});
+    return;
+  }
+  const quando = doc.criadoEm?.toDate?.() || new Date(doc.criadoEm || Date.now());
+  pendentes.set(doc.id, { cru, quando });
+  renderChegando();
+  tocarAlarme();
+  toast(`Novo pedido de ${cru.cliente.nome || "cliente"}. Aceite no topo da tela.`);
+}
+
+function saiuPedidoOnline(id) {
+  if (pendentes.delete(id)) renderChegando();
+}
+
+function renderChegando() {
+  const n = pendentes.size;
+  $("chegando").hidden = n === 0;
+  $("chegandoTitulo").textContent = n === 1 ? "Pedido novo" : `${n} pedidos novos`;
+  if (n && !repetirAlarme) repetirAlarme = setInterval(tocarAlarme, 15000);
+  if (!n) { clearInterval(repetirAlarme); repetirAlarme = null; }
+
+  $("listaChegando").replaceChildren(...[...pendentes].map(([id, { cru, quando }]) => {
+    const p = calcularOnline(cru);
+    const c = p.cliente;
+    const hoje = hojeISO(quando) === hojeISO();
+    const hora = quando.toLocaleString("pt-BR", { ...(hoje ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit" });
+    const ocupado = respondendo.has(id);
+    return h("li", {},
+      h("div", { class: "ped-topo" },
+        h("span", { class: "ped-num" }, c.nome || "Sem nome"),
+        h("span", { class: "ped-total" }, brl(calcularTotais(p).total)),
+      ),
+      h("div", { class: "ped-meta" },
+        h("span", { class: "tag" }, hora),
+        h("span", { class: "tag" }, PAGAMENTOS[p.pagamento]),
+        h("span", { class: "tag" }, p.entrega ? "Entrega" : "Retirada"),
+      ),
+      ...p.itens.map((i) => h("p", { class: "ped-info" }, h("b", {}, `${i.qtd}x ${i.nome}`),
+        [...i.complementos, ...extrasDoItem(i).map((x) => `${x.titulo}: ${x.nomes.join(", ")}`), ...i.adicionais.map((a) => "+ " + a.nome)].map((x, k) => (k ? ", " : ": ") + x).join(""),
+        i.obs ? ` (${i.obs})` : "")),
+      p.entrega ? h("p", { class: "ped-info" }, [c.endereco, c.bairro, c.referencia].filter(Boolean).join(", ")) : null,
+      p.obs ? h("p", { class: "ped-info" }, "Obs: " + p.obs) : null,
+      ...p.avisos.map((a) => h("p", { class: "dlg-aviso" }, a)),
+      h("button", { type: "button", class: "btn pri largo", disabled: ocupado, onclick: () => aceitarPedidoOnline(id) },
+        ocupado ? "Aguarde…" : cfgOnline().auto ? "Aceitar e imprimir" : "Aceitar"),
+      h("div", { class: "duas" },
+        h("a", { class: "btn sec", href: linkWhatsApp(c.telefone, `Oi, ${c.nome}! Aqui é da ${loja().nome}, sobre o seu pedido.`), target: "_blank", rel: "noopener" }, "Falar com cliente"),
+        h("button", { type: "button", class: "btn perigo", disabled: ocupado, onclick: () => recusarPedidoOnline(id) }, "Recusar"),
+      ),
+    );
+  }));
+}
+
+/** Grava a resposta no servidor. Retorna o pedido só se foi este aparelho que respondeu. */
+async function responder(id, status) {
+  const pendente = pendentes.get(id);
+  if (!pendente || respondendo.has(id)) return null;
+  respondendo.add(id);
+  renderChegando();
+  let ganhou = false;
+  try {
+    ganhou = await reivindicar(id, status);
+  } catch (e) {
+    log("Nuvem: " + e.message, true);
+    toast("Sem conexão com a internet. O pedido continua aqui, tente de novo.", true);
+    return null;
+  } finally {
+    respondendo.delete(id);
+    renderChegando();
+  }
+  saiuPedidoOnline(id);
+  if (!ganhou) { toast("Esse pedido já foi respondido em outro aparelho."); return null; }
+  responderCliente(id, status);
+  return pendente;
+}
+
+async function aceitarPedidoOnline(id) {
+  const pendente = await responder(id, "recebido");
+  if (!pendente) return;
+  const salvo = store.adicionarPedido(calcularOnline(pendente.cru));
+  anotarNumero(id, salvo.numero).catch(() => {});
+  backupNoPC();
+  toast(`Pedido ${numeroFormatado(salvo.numero)} aceito.`);
+  for (const a of salvo.avisos) log(`${numeroFormatado(salvo.numero)}: ${a}`, true);
+  if ($("tela-pedidos").classList.contains("ativa")) renderPedidos();
+  if (cfgOnline().auto) filaImpressao = filaImpressao.then(() => imprimir(viasDoPedido(salvo, loja(), logoRaster)));
+}
+
+async function recusarPedidoOnline(id) {
+  const nome = pendentes.get(id)?.cru.cliente.nome || "cliente";
+  if (!confirm(`Recusar o pedido de ${nome}? Ele não será impresso, e o cliente verá que não foi aceito.`)) return;
+  if (await responder(id, "recusado")) toast("Pedido recusado.");
 }
 
 /** Começa a ouvir o cardápio publicado; resolve na primeira resposta (ou em 5 s, para não segurar pedidos). */
 function cardapioChegou() {
   return new Promise((pronto) => {
     setTimeout(pronto, 5000);
-    ouvirCardapio((c) => { publicado = c; conferirPublicado(); pronto(); }, (e) => { log("Cardápio publicado: " + e.message, true); pronto(); })
+    ouvirCardapio((c) => { publicado = c; conferirPublicado(); mostrarAberta(); renderChegando(); pronto(); }, (e) => { log("Cardápio publicado: " + e.message, true); pronto(); })
       .then((parar) => { pararCardapio = parar; })
       .catch((e) => { log("Cardápio publicado: " + e.message, true); pronto(); });
   });
@@ -1117,6 +1240,9 @@ async function iniciarOnline() {
       pararCardapio?.();
       pararCardapio = null;
       usuarioLoja = ehContaDaLoja(u) ? u : null;
+      pendentes.clear();
+      renderChegando();
+      mostrarAberta();
       $("btnSairGoogle").hidden = !u;
       $("btnEntrarGoogle").hidden = !!u;
       if (!u) { statusOnline("Desconectado. Toque em Entrar com a conta da loja para receber pedidos online.", "online-erro"); return; }
@@ -1125,7 +1251,7 @@ async function iniciarOnline() {
         return;
       }
       // o cardápio publicado chega antes dos pedidos, para o preço ser o que o cliente viu
-      cardapioChegou().then(() => ouvirPedidosNovos(receberPedidoOnline, (e) => {
+      cardapioChegou().then(() => ouvirPedidosNovos(chegouPedidoOnline, saiuPedidoOnline, (e) => {
         statusOnline("Conexão com os pedidos online caiu: " + (e?.message || e), "online-erro");
         toast("Pedidos online desconectados. Veja Ajustes.", true);
       })).then((p) => {
@@ -1142,7 +1268,7 @@ $("btnEntrarGoogle").addEventListener("click", async () => {
   try { await entrarComGoogle(); } catch (e) { toast("Não consegui entrar: " + e.message, true); }
 });
 $("btnSairGoogle").addEventListener("click", () => sair().catch(() => {}));
-$("cfgAutoImprimir").addEventListener("change", (e) => salvarCfgOnline({ ...cfgOnline(), auto: e.target.checked }));
+$("cfgAutoImprimir").addEventListener("change", (e) => { salvarCfgOnline({ ...cfgOnline(), auto: e.target.checked }); renderChegando(); });
 $("cfgAlarme").addEventListener("change", (e) => salvarCfgOnline({ ...cfgOnline(), alarme: e.target.checked }));
 $("btnTestarAlarme").addEventListener("click", () => { audio?.resume?.(); const c = cfgOnline(); salvarCfgOnline({ ...c, alarme: true }); tocarAlarme(); salvarCfgOnline(c); });
 // qualquer toque libera o áudio (o Chrome bloqueia som antes da primeira interação)

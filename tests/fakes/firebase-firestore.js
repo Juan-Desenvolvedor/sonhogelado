@@ -8,6 +8,8 @@ const resolver = (v) => (v && v.__ts ? Date.now() : v);
 const ouvintes = new Set();
 function avisarLocal() { ouvintes.forEach((f) => f()); }
 canal.onmessage = () => avisarLocal();
+// o aviso do canal pode chegar antes de a gravação aparecer nesta página; o evento storage vem depois dela
+window.addEventListener("storage", (e) => { if (e.key === "fake.fs") avisarLocal(); });
 
 export function getFirestore() { return {}; }
 export function collection(_db, nome) { return { nome }; }
@@ -23,9 +25,20 @@ export async function addDoc(col, dados) {
 }
 export function where(campo, op, valor) { return { campo, op, valor }; }
 export function query(col, ...conds) { return { col, conds }; }
-export function doc(_db, col, id) { return { col, id }; }
+// a situação usa o mesmo código do pedido: guarda com outra chave
+export function doc(_db, col, id) { return { col, id: col === "situacao" ? `situacao/${id}` : id }; }
+export async function setDoc(ref, dados) {
+  if (localStorage.getItem("fake.semregras") === "1") throw new Error("Missing or insufficient permissions.");
+  const d = ler();
+  d[ref.id] = { ...Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, resolver(v)])), __col: ref.col };
+  gravar(d);
+}
 export function onSnapshot(q, ...args) {
   const cb = args.find((a) => typeof a === "function");
+  if (q.col === "situacao" && localStorage.getItem("fake.semregras") === "1") {
+    setTimeout(() => args.filter((a) => typeof a === "function")[1]?.(new Error("Missing or insufficient permissions.")), 0);
+    return () => {};
+  }
   if (q.id) { // um documento só
     let antes;
     const verificar = () => {
@@ -48,6 +61,11 @@ export function onSnapshot(q, ...args) {
       if (!q.conds.every((c) => v[c.campo] === c.valor)) continue;
       vistos.add(id);
       mudancas.push({ type: "added", doc: { id, data: () => v } });
+    }
+    for (const id of vistos) {
+      if (d[id] && q.conds.every((c) => d[id][c.campo] === c.valor)) continue;
+      vistos.delete(id);
+      mudancas.push({ type: "removed", doc: { id, data: () => d[id] } });
     }
     if (mudancas.length) cb({ docChanges: () => mudancas });
   };
