@@ -55,6 +55,25 @@ def main():
         assert loja.is_checked("#cfgAutoImprimir") and loja.is_checked("#cfgAlarme")
         loja.click(".abas >> text=Pedidos")
 
+        # --- a loja cadastra frutas e caldas e publica; a fruta sai sozinha dos complementos ---
+        loja.click(".abas >> text=Cardápio")
+        for botao, lista, nome in [("#addFruta", "#edFrutas", "Morango"), ("#addFruta", "#edFrutas", "Uva"), ("#addCalda", "#edCaldas", "Chocolate")]:
+            loja.click(botao)
+            loja.locator(f"{lista} input").last.fill(nome)
+        loja.screenshot(path="/tmp/e2e/o3-editor.png", full_page=True)
+        limites = loja.locator("#limFrutas input")
+        assert limites.count() == 3 and limites.first.input_value() == "1"
+        limites.nth(2).fill("2")
+        loja.click("#btnSalvarCardapio")
+        loja.wait_for_function("document.querySelector('#cardStatus').textContent.includes('Publicado')", timeout=6000)
+        comps = loja.eval_on_selector_all("#edComplementos input", "els => els.map(e => e.value)")
+        assert "Morango" not in comps and "Banana" in comps, comps
+        assert loja.locator("#limFrutas input").nth(2).input_value() == "2"
+        loja.click(".abas >> text=Novo pedido")
+        loja.click("#tamanhos >> text=Açaí 700 ml")
+        assert loja.inner_text("#contFrutas") == "0/2" and loja.inner_text("#contCaldas") == "0/1"
+        loja.click(".abas >> text=Pedidos")
+
         # --- cliente faz o pedido no cardápio (com preço adulterado no navegador dele) ---
         cli = ctx.new_page()
         cli.on("pageerror", lambda e: erros.append("cliente: " + str(e)))
@@ -64,8 +83,15 @@ def main():
         cli.wait_for_selector("#conteudo:not([hidden])")
         cli.click("text=Açaí 500 ml")
         cli.click("#complementos >> text=Granola")
+        cli.click("#frutas >> text=Uva")
+        cli.click("#frutas >> text=Morango")
+        assert "até 1 fruta grátis" in cli.inner_text("#toast"), cli.inner_text("#toast")
+        cli.click("#caldas >> text=Chocolate")
         cli.click("#adicionais >> text=Nutella")
+        cli.locator("#complementos").scroll_into_view_if_needed()
+        cli.screenshot(path="/tmp/e2e/o4-cliente.png", full_page=True)
         cli.click("#btnAddItem")
+        assert "Frutas: Uva" in cli.inner_text("#carrinho") and "Caldas: Chocolate" in cli.inner_text("#carrinho")
         cli.fill("#cliNome", "Maria Online")
         cli.fill("#cliEnd", "Rua das Flores, 45")
         cli.fill("#cliBairro", "Centro")
@@ -91,6 +117,7 @@ def main():
             loja.wait_for_timeout(200)
         assert dados.count(b"\x1b\x40") == 2, "deviam sair 2 vias sozinhas"
         assert b"Maria Online" in dados and b"R$ 30,00" in dados  # (18+5) + 7
+        assert dados.count(b"Frutas: Uva") == 2 and dados.count(b"Caldas: Chocolate") == 2, "faltou fruta ou calda numa das vias"
         assert b"R$ 18,00" in dados and b"R$ 5,00" in dados, "copo e adicional em linhas separadas"
         loja.screenshot(path="/tmp/e2e/o2-loja.png")
 

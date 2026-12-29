@@ -314,6 +314,7 @@ label.interruptor input:checked { background: var(--ok); }
 label.interruptor input:checked::after { transform: translateX(24px); }
 @media (prefers-reduced-motion: reduce) { label.interruptor input, label.interruptor input::after { transition: none; } }
 .ed-linha.comp { grid-template-columns: 1fr 36px; }
+.ed-linha.lim { grid-template-columns: 1fr 82px; }
 #cardStatus.ok { color: var(--ok); font-weight: 600; }
 #cardStatus.erro { color: var(--erro); font-weight: 600; }
 

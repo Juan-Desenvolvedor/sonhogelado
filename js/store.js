@@ -35,6 +35,8 @@ export function normalizar(e) {
     cardapio: {
       tamanhos: Array.isArray(e.cardapio?.tamanhos) ? e.cardapio.tamanhos : base.cardapio.tamanhos,
       complementos: Array.isArray(e.cardapio?.complementos) ? e.cardapio.complementos : base.cardapio.complementos,
+      frutas: Array.isArray(e.cardapio?.frutas) ? e.cardapio.frutas : [],
+      caldas: Array.isArray(e.cardapio?.caldas) ? e.cardapio.caldas : [],
       adicionais: Array.isArray(e.cardapio?.adicionais) ? e.cardapio.adicionais : base.cardapio.adicionais,
     },
     pedidos: Array.isArray(e.pedidos) ? e.pedidos : [],
