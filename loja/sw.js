@@ -9,7 +9,7 @@ const ARQUIVOS = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS.map((a) => new Request(a, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -20,13 +20,15 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-// rede primeiro, cache como reserva: atualizações aparecem logo, e offline continua funcionando
+// rede primeiro, cache como reserva: atualizações aparecem logo, e offline continua funcionando.
+// "no-cache" confere com o site antes de usar o cache do navegador: o GitHub Pages manda guardar
+// por 10 minutos, e sem isso o app abria a versão antiga logo depois de uma atualização.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   // só arquivos do próprio site: nunca cachear a API do GitHub nem outros domínios
   if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: "no-cache" })
       .then((r) => {
         const copia = r.clone();
         caches.open(VERSAO).then((c) => c.put(e.request, copia));
