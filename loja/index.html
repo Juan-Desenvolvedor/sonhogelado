@@ -38,11 +38,21 @@
     </button>
   </header>
 
+  <button type="button" id="btnAberta" class="faixa-loja" hidden>
+    <span class="ponto" aria-hidden="true"></span><b id="txtBtnAberta"></b><small id="dicaBtnAberta"></small>
+  </button>
+
   <p id="aviso" class="aviso" hidden>
     Este navegador não tem Bluetooth. Abra o app no Chrome do Android.
   </p>
 
   <main>
+    <!-- pedidos do cardápio esperando a loja aceitar (aparece em qualquer aba) -->
+    <section id="chegando" class="chegando" hidden aria-labelledby="chegandoTitulo">
+      <h2 id="chegandoTitulo"></h2>
+      <ul id="listaChegando"></ul>
+    </section>
+
     <!-- ===================== NOVO PEDIDO ===================== -->
     <section id="tela-novo" class="tela ativa" aria-label="Novo pedido">
       <button type="button" id="btnColar" class="btn sec largo colar">Colar pedido do WhatsApp</button>
@@ -218,13 +228,13 @@
 
       <details class="grupo" open>
         <summary>Pedidos online</summary>
-        <p id="onlineStatus" class="dica">Pedidos do cardápio chegam aqui na hora, com alarme e impressão.</p>
+        <p id="onlineStatus" class="dica">Pedidos do cardápio chegam aqui na hora, com alarme. Eles só imprimem depois que você aceita.</p>
         <div class="linha">
           <button type="button" id="btnEntrarGoogle" class="btn pri">Entrar com a conta da loja</button>
           <button type="button" id="btnSairGoogle" class="btn sec" hidden>Sair</button>
         </div>
-        <label class="check"><input type="checkbox" id="cfgAutoImprimir"> Imprimir sozinho quando o pedido chegar</label>
-        <label class="check"><input type="checkbox" id="cfgAlarme"> Tocar alarme quando o pedido chegar</label>
+        <label class="check"><input type="checkbox" id="cfgAutoImprimir"> Imprimir quando eu aceitar o pedido</label>
+        <label class="check"><input type="checkbox" id="cfgAlarme"> Tocar alarme até eu responder o pedido</label>
         <button type="button" id="btnTestarAlarme" class="btn sec largo">Testar alarme</button>
       </details>
 

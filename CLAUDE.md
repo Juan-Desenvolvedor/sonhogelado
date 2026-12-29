@@ -39,7 +39,11 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 ## Pedidos online (Firebase)
 - `js/firebase-config.js` (config pública) + `js/nuvem.js` (SDK por CDN, carregado sob demanda).
 - Cliente grava em `pedidos` (status "novo"); o app da loja, logado com `EMAIL_LOJA` (Google), ouve em
-  tempo real, reivindica por transação (sem impressão dupla), recalcula preços e imprime sozinho.
+  tempo real e mostra em `#chegando` com alarme repetido. Só depois do toque em Aceitar ele reivindica por
+  transação (sem impressão dupla), recalcula preços, salva e imprime. Recusar não salva nem imprime.
+- `situacao/{id do pedido}` = `{status: recebido|recusado, em}`, sem dados do cliente: a loja grava, o cliente lê
+  só a do pedido dele. Gravada à parte: se falhar, o pedido segue. Nunca dizer "recebido" sem essa resposta.
+- Abrir/fechar a loja: `gravarAberto` muda só `loja.aberto` no cardápio publicado, sem levar edições não publicadas.
 - Cardápio publicado: documento `publico/cardapio` (`json` em texto). A loja grava logada; cliente e outros aparelhos leem.
   `cardapio.json` só vale enquanto nada foi publicado. Mudança não publicada de um aparelho nunca é apagada sozinha.
 - Segurança: `firestore.rules` (colar no console). Sem `EMAIL_LOJA` o cardápio volta ao WhatsApp.

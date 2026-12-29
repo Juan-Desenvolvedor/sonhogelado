@@ -100,6 +100,7 @@ def main():
 
         # loja recebe
         loja.bring_to_front()
+        loja.click("text=Aceitar e imprimir")
         loja.wait_for_function("document.querySelectorAll('.ped').length === 1", timeout=10000)
         for _ in range(60):
             if open(DISP, "rb").read().count(b"\x1b\x40") >= 2:

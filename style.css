@@ -337,3 +337,30 @@ html.suave {
 }
 html.suave .topo { background: rgba(244,241,245,.94); }
 html.suave dialog { background: var(--papel); }
+
+/* ---------- loja aberta ou fechada ---------- */
+.estado-loja { display: inline-block; font-weight: 700; font-size: 15px; }
+.capa .estado-loja { margin-bottom: 4px; }
+.capa .estado-loja.aberta { color: var(--ok); }
+.capa .estado-loja.fechada { color: var(--erro); }
+.faixa-loja {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 16px;
+  border: 0; border-bottom: 1px solid var(--linha); background: transparent; color: var(--ok); font: inherit; font-size: 15px; cursor: pointer;
+}
+.faixa-loja .ponto { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.faixa-loja small { color: var(--cinza); font-size: 14px; }
+.faixa-loja.fechada { background: var(--erro); color: #fff; }
+.faixa-loja.fechada small { color: inherit; }
+.faixa-loja:disabled { opacity: .6; }
+
+/* ---------- pedidos do cardápio esperando a loja aceitar ---------- */
+.chegando { margin: 12px 0 4px; padding: 16px; border: 2px solid var(--acai); border-radius: var(--r-campo); background: #fff; }
+.chegando h2 { margin: 0; color: var(--acai); }
+.chegando ul { list-style: none; margin: 0; padding: 0; }
+.chegando li + li { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--linha); }
+.chegando .ped-info { overflow-wrap: anywhere; }
+.chegando .duas { margin-top: 8px; }
+.chegando .duas .btn { font-size: 15px; }
+.enviado[data-situacao="enviado"] .enviado-titulo, .enviado[data-situacao="demorou"] .enviado-titulo,
+.enviado[data-situacao="semResposta"] .enviado-titulo { color: var(--tinta); }
+.enviado[data-situacao="recusado"] .enviado-titulo { color: var(--erro); }

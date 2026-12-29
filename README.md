@@ -145,6 +145,8 @@ Fonte: Figtree (SIL Open Font License), embutida em `fonts/` para funcionar offl
 Licença MIT.
 
 ## Pedidos online em tempo real
-O cliente envia pelo cardápio e o pedido aparece no app da loja na hora, com alarme e impressão
-automática, sem recarregar. Usa Firebase (Firestore + login Google, plano gratuito). Se a nuvem
+O cliente envia pelo cardápio e o pedido aparece no topo do app da loja na hora, com alarme que repete
+até alguém responder. **Aceitar e imprimir** imprime e muda a tela do cliente de "enviado" para "recebido"
+(só então aparece o código Pix); **Recusar** não imprime e avisa o cliente. A faixa **Loja aberta / Loja
+fechada** no topo muda na hora o que o cliente vê. A resposta ao cliente exige as regras de `firestore.rules`. Usa Firebase (Firestore + login Google, plano gratuito). Se a nuvem
 falhar, o pedido vai pelo WhatsApp como antes.

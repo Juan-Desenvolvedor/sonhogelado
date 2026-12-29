@@ -4,7 +4,9 @@
 import { FIREBASE_CONFIG, EMAIL_LOJA, SDK } from "./firebase-config.js";
 
 const COLECAO = "pedidos";
+const SITUACAO = "situacao"; // resposta da loja, sem dados do cliente (ele só consegue ler esta)
 const CARDAPIO = ["publico", "cardapio"];
+const ESTA_JANELA = Math.random().toString(36).slice(2) + Date.now().toString(36);
 let carregando = null;
 
 // Só liga com o e-mail da loja definido: sem ele ninguém lê os pedidos, e o cliente
@@ -63,6 +65,15 @@ export async function enviarPedidoOnline(p, ms = 9000) {
   return ref.id;
 }
 
+/**
+ * Acompanha a resposta da loja. cb("recebido" | "recusado"). aoErro: não dá para acompanhar
+ * (ex.: regras antigas no console). Retorna parar().
+ */
+export async function ouvirSituacao(id, cb, aoErro) {
+  const { fs, db } = await carregar();
+  return fs.onSnapshot(fs.doc(db, SITUACAO, id), (s) => { if (s.exists()) cb(s.data().status); }, aoErro);
+}
+
 // ---------------- loja ----------------
 export async function entrarComGoogle() {
   const { auth, au } = await carregar();
@@ -103,6 +114,20 @@ export async function gravarCardapio(cardapioPublico, ms = 12000) {
   }
 }
 
+/** Abre ou fecha a loja no cardápio publicado, sem mexer no resto. Retorna o cardápio gravado. */
+export async function gravarAberto(aberto, ms = 12000) {
+  const { fs, db } = await comTempo(carregar(), ms, "Sem conexão com a internet.");
+  const ref = fs.doc(db, ...CARDAPIO);
+  return comTempo(fs.runTransaction(db, async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists()) throw new Error("Publique o cardápio primeiro.");
+    const c = JSON.parse(s.data().json);
+    c.loja.aberto = aberto;
+    tx.set(ref, { v: 1, json: JSON.stringify(c), atualizadoEm: fs.serverTimestamp() });
+    return c;
+  }), ms, "Sem conexão com a internet.");
+}
+
 /** Escuta o cardápio publicado. cb(cardapio | null se nunca foi publicado). Retorna parar(). */
 export async function ouvirCardapio(cb, aoErro) {
   const { fs, db } = await carregar();
@@ -118,30 +143,43 @@ export async function ouvirCardapio(cb, aoErro) {
   }, aoErro);
 }
 
-/** Escuta pedidos com status "novo". cb({id, dados, criadoEm}) para cada um. Retorna parar(). */
-export async function ouvirPedidosNovos(cb, aoErro) {
+/**
+ * Escuta pedidos com status "novo". aoChegar({id, dados, criadoEm}) para cada um e aoSair(id)
+ * quando ele foi respondido (aqui ou em outro aparelho). Retorna parar().
+ */
+export async function ouvirPedidosNovos(aoChegar, aoSair, aoErro) {
   const { fs, db } = await carregar();
   const q = fs.query(fs.collection(db, COLECAO), fs.where("status", "==", "novo"));
   return fs.onSnapshot(q, (snap) => {
     snap.docChanges().forEach((ch) => {
-      if (ch.type === "added") cb({ id: ch.doc.id, ...ch.doc.data() });
+      if (ch.type === "added") aoChegar({ id: ch.doc.id, ...ch.doc.data() });
+      else if (ch.type === "removed") aoSair(ch.doc.id);
     });
   }, aoErro);
 }
 
 /**
- * Marca o pedido como recebido se ainda estiver "novo". Retorna true só para quem ganhou
- * (evita imprimir duas vezes com duas janelas do app abertas).
+ * Responde o pedido ("recebido" ou "recusado") se ainda estiver "novo". Retorna true só para quem
+ * ganhou (evita imprimir duas vezes com dois aparelhos abertos). Se a internet cair depois de
+ * gravar, a nova tentativa desta mesma janela também ganha, e o pedido não se perde.
  */
-export async function reivindicar(id) {
+export async function reivindicar(id, status) {
   const { fs, db } = await carregar();
   const ref = fs.doc(db, COLECAO, id);
   return fs.runTransaction(db, async (tx) => {
     const s = await tx.get(ref);
-    if (!s.exists() || s.data().status !== "novo") return false;
-    tx.update(ref, { status: "recebido", recebidoEm: fs.serverTimestamp() });
+    if (!s.exists()) return false;
+    const atual = s.data();
+    if (atual.status !== "novo") return atual.status === status && atual.janela === ESTA_JANELA;
+    tx.update(ref, { status, janela: ESTA_JANELA, recebidoEm: fs.serverTimestamp() });
     return true;
   });
+}
+
+/** Mostra a resposta na tela do cliente. Separado de reivindicar: se falhar, o pedido segue. */
+export async function avisarCliente(id, status) {
+  const { fs, db } = await carregar();
+  await fs.setDoc(fs.doc(db, SITUACAO, id), { status, em: fs.serverTimestamp() });
 }
 
 /** Guarda o número do pedido da loja no documento (para consulta futura). */
