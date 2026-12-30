@@ -12,9 +12,9 @@ servidor próprio: os pedidos online e o cardápio publicado passam pelo Firebas
 
 ## Demonstração
 
-<p align="center"><a href="docs/demo/demonstracao.mp4"><img src="icons/link-whatsapp.jpg" alt="Assistir à demonstração do app" width="480"></a></p>
+<p align="center"><a href="https://juan-desenvolvedor.github.io/sonhogelado/docs/demo/demonstracao.mp4"><img src="icons/link-whatsapp.jpg" alt="Assistir à demonstração do app" width="480"></a></p>
 
-**[Vídeo de 24 segundos: do pedido do cliente à comanda impressa](docs/demo/demonstracao.mp4)**, com dados fictícios.
+**[Vídeo de 24 segundos: do pedido do cliente à comanda impressa](https://juan-desenvolvedor.github.io/sonhogelado/docs/demo/demonstracao.mp4)**, com dados fictícios.
 
 ### Simulação sem loja nem impressora
 
