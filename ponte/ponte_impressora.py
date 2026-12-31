@@ -11,6 +11,10 @@ Rotas:
   GET  /status    -> {"ok": true, "impressora": bool, "dispositivo": "...", "versao": "..."}
   POST /imprimir  -> corpo = bytes ESC/POS (application/octet-stream)
   POST /backup    -> corpo = JSON do backup do app; salvo em ~/Backups-Loja/
+
+Com PONTE_IFOOD=1, atende também o Gestor de Pedidos do iFood (só ele) em 127.0.0.1:4013:
+  GET  /printers  -> {"printers": ["Impressora da loja"], "version": "..."}
+  POST /print     -> {"invoice": comanda, ...}; o formato fica em comanda_ifood.py
 """
 from __future__ import annotations
 
@@ -24,14 +28,22 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSAO = "1.0.0"
+try:
+    import comanda_ifood
+except ImportError:  # sem o arquivo do iFood, a ponte continua atendendo o app da loja
+    comanda_ifood = None
+
+VERSAO = "1.1.0"
 PORTA = int(os.environ.get("PONTE_PORTA", "9101"))
 ORIGENS_PERMITIDAS = {
     o.strip() for o in os.environ.get(
         "PONTE_ORIGENS", "https://juan-desenvolvedor.github.io"
     ).split(",") if o.strip()
 }
-HOSTS_PERMITIDOS = {f"127.0.0.1:{PORTA}", f"localhost:{PORTA}"}
+PORTA_IFOOD = 4013  # endereço fixo que o Gestor procura
+ORIGENS_IFOOD = {os.environ.get("PONTE_IFOOD_ORIGEM", "https://gestordepedidos.ifood.com.br")}
+NOME_IFOOD = "Impressora da loja"
+MAX_IFOOD = 256 * 1024
 MAX_IMPRESSAO = 1 * 1024 * 1024   # 1 MB por trabalho
 MAX_BACKUP = 8 * 1024 * 1024      # 8 MB
 DIAS_BACKUP = 60
@@ -84,19 +96,21 @@ def salvar_backup(conteudo: bytes, hoje: date | None = None) -> Path:
 
 class Ponte(BaseHTTPRequestHandler):
     server_version = f"PonteImpressora/{VERSAO}"
+    origens = ORIGENS_PERMITIDAS
 
     # ---------- segurança ----------
     def _origem_ok(self) -> bool:
         origem = self.headers.get("Origin")
-        return origem is None or origem in ORIGENS_PERMITIDAS
+        return origem is None or origem in self.origens
 
     def _host_ok(self) -> bool:
         # bloqueia DNS rebinding: só aceita quando acessado como 127.0.0.1/localhost
-        return self.headers.get("Host", "") in HOSTS_PERMITIDOS
+        porta = self.server.server_address[1]
+        return self.headers.get("Host", "") in {f"127.0.0.1:{porta}", f"localhost:{porta}"}
 
     def _cors(self) -> None:
         origem = self.headers.get("Origin")
-        if origem in ORIGENS_PERMITIDAS:
+        if origem in self.origens:
             self.send_header("Access-Control-Allow-Origin", origem)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -195,6 +209,76 @@ class Ponte(BaseHTTPRequestHandler):
         pass
 
 
+class PonteIfood(Ponte):
+    """Atende o Gestor do iFood. Não herda as rotas de backup nem de bytes crus."""
+    origens = ORIGENS_IFOOD
+
+    def _responder(self, status: int, mensagem: str) -> None:
+        self._json(status, {"message": mensagem, "version": VERSAO})
+
+    def do_GET(self) -> None:
+        if self._barrar():
+            return
+        rota = self.path.split("?")[0]
+        if rota == "/":
+            self._responder(200, "ok")
+        elif rota == "/printers":
+            # fica na lista mesmo desligada: se sumisse, o Gestor esqueceria a configuração
+            self._json(200, {"printers": [NOME_IFOOD], "version": VERSAO})
+        else:
+            self._responder(404, "Rota não encontrada.")
+
+    def do_POST(self) -> None:
+        if self._barrar():
+            return
+        if self.headers.get("Origin") is None:  # para imprimir, a origem é obrigatória
+            self._responder(403, "Origem não permitida.")
+            return
+        if self.path.split("?")[0] != "/print":
+            self._responder(404, "Rota não encontrada.")
+            return
+        if self.headers.get_content_type() != "application/json":
+            self._responder(415, "Envie a comanda em JSON.")
+            return
+        corpo = self._ler_corpo(MAX_IFOOD)
+        if corpo is None:
+            return
+        try:
+            pedido = json.loads(corpo)
+            dados = comanda_ifood.montar(pedido.get("invoice") if isinstance(pedido, dict) else None)
+        except (ValueError, RecursionError) as e:
+            log(f"iFood: comanda recusada ({type(e).__name__})")  # nunca registra o conteúdo do pedido
+            self._responder(400, "Não consegui ler a comanda.")
+            return
+        try:
+            disp = imprimir(dados)
+        except OSError as e:
+            log(f"iFood: NÃO IMPRESSO, impressora indisponível ({type(e).__name__})")
+            self._responder(500, "A impressora não respondeu. Confira o cabo e se ela está ligada.")
+            return
+        log(f"iFood impresso: {len(dados)} bytes em {disp}")
+        self._responder(200, "Impresso.")
+
+
+def criar_servidor_ifood(porta: int = PORTA_IFOOD) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer(("127.0.0.1", porta), PonteIfood)
+
+
+def ligar_ifood(porta: int = PORTA_IFOOD) -> ThreadingHTTPServer | None:
+    """Liga a parte do iFood em segundo plano. Se falhar, o app da loja segue imprimindo."""
+    if comanda_ifood is None:
+        log("iFood: falta o arquivo comanda_ifood.py; rode o instalador de novo")
+        return None
+    try:
+        srv = criar_servidor_ifood(porta)
+    except OSError as e:
+        log(f"iFood: porta {porta} ocupada por outro programa ({e.strerror})")
+        return None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log(f"iFood: pronto para o Gestor de Pedidos em http://localhost:{porta}")
+    return srv
+
+
 def criar_servidor(porta: int = PORTA) -> ThreadingHTTPServer:
     return ThreadingHTTPServer(("127.0.0.1", porta), Ponte)
 
@@ -202,6 +286,8 @@ def criar_servidor(porta: int = PORTA) -> ThreadingHTTPServer:
 def main() -> int:
     srv = criar_servidor()
     log(f"Ponte de impressão {VERSAO} em http://127.0.0.1:{PORTA} — impressora: {achar_dispositivo() or 'não encontrada'}")
+    if os.environ.get("PONTE_IFOOD") == "1":
+        ligar_ifood()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
