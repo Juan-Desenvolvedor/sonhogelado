@@ -5,7 +5,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 
 ## Comandos
 - Testes: `npm test` (node --test, Node 20+) e `python3 -m unittest discover ponte`
-- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py`, `python3 tests/e2e_cardapio.py`, `python3 tests/e2e_publicar.py` e `python3 tests/e2e_som.py` (Playwright)
+- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py`, `python3 tests/e2e_cardapio.py`, `python3 tests/e2e_publicar.py` `python3 tests/e2e_som.py` e `python3 tests/e2e_ifood.py` (Playwright)
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
@@ -14,6 +14,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/escpos.js`: puro, sem DOM. Toda lógica de bytes fica aqui e precisa de teste em `tests/`.
 - `js/ble.js`: só transporte (Bluetooth). Não monta comandos ESC/POS.
 - `js/usb.js` + `ponte/ponte_impressora.py`: transporte USB no PC da loja via ponte local 127.0.0.1:9101 (mesma interface do BLE). `ponte/instalar.sh` instala serviço systemd de usuário, grupo lp, Chrome e autostart.
+- `ponte/comanda_ifood.py`: comanda do Gestor do iFood -> ESC/POS (puro). A ponte só atende o Gestor em 127.0.0.1:4013 com `PONTE_IFOOD=1` (`instalar.sh --ifood`); nunca registrar no log o conteúdo do pedido. Não copiar código do iFood nem dos projetos derivados dele.
 - `js/pix.js`: BR Code Pix (puro, testado contra o exemplo do Bacen).
 - `js/pedido.js`: regras do pedido, vias de impressão, WhatsApp, fechamento (puro).
 - Frutas e caldas grátis (`EXTRAS` em `pedido.js`): listas próprias, fora dos complementos, com limite por tamanho (1 se faltar).

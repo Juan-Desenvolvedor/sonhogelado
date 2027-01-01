@@ -11,6 +11,8 @@
 #   4. abre o app da loja, o WhatsApp Web e o Gestor do iFood ao ligar o PC
 #   5. mantém a tela sempre ligada (sem bloqueio/suspensão)
 #   6. testa a ponte no final
+# Opcional: "bash instalar.sh --ifood" liga a impressão automática do Gestor do iFood;
+# "bash instalar.sh --sem-ifood" desliga. Sem opção, mantém como estava (de fábrica: desligada).
 # Pode rodar de novo quantas vezes quiser (atualiza tudo).
 set -euo pipefail
 
@@ -29,12 +31,20 @@ if [ "$(id -u)" -eq 0 ]; then
   vermelho "Rode como o usuário normal (sem sudo). O script pede a senha quando precisar."
   exit 1
 fi
+case "${1:-}" in
+  --ifood) IFOOD=1 ;;
+  --sem-ifood) IFOOD=0 ;;
+  "") if grep -qs '^Environment=PONTE_IFOOD=1$' "$SERVICO"; then IFOOD=1; else IFOOD=0; fi ;;
+  *) vermelho "Opção desconhecida: $1 (use --ifood ou --sem-ifood)"; exit 1 ;;
+esac
 command -v python3 >/dev/null || { vermelho "python3 não encontrado. Instale com: sudo apt install python3"; exit 1; }
 
 passo "1/6 Ponte de impressão USB"
 mkdir -p "$PASTA" "$(dirname "$SERVICO")"
 curl -fsSL "$SITE/ponte/ponte_impressora.py" -o "$PASTA/ponte_impressora.py.novo"
-python3 -m py_compile "$PASTA/ponte_impressora.py.novo"
+curl -fsSL "$SITE/ponte/comanda_ifood.py" -o "$PASTA/comanda_ifood.py.novo"
+python3 -m py_compile "$PASTA/ponte_impressora.py.novo" "$PASTA/comanda_ifood.py.novo"
+mv "$PASTA/comanda_ifood.py.novo" "$PASTA/comanda_ifood.py"
 mv "$PASTA/ponte_impressora.py.novo" "$PASTA/ponte_impressora.py"
 cat > "$SERVICO" <<EOF
 [Unit]
@@ -42,6 +52,7 @@ Description=Ponte de impressão USB — Sonho Gelado Açaí
 After=default.target
 
 [Service]
+Environment=PONTE_IFOOD=$IFOOD
 ExecStart=/usr/bin/python3 $PASTA/ponte_impressora.py
 Restart=always
 RestartSec=3
@@ -53,6 +64,7 @@ systemctl --user daemon-reload
 systemctl --user enable ponte-impressora.service >/dev/null
 systemctl --user restart ponte-impressora.service
 verde "Ponte instalada e iniciada."
+[ "$IFOOD" = 1 ] && verde "Impressão do iFood: LIGADA." || echo "Impressão do iFood: desligada."
 
 passo "2/6 Permissão na impressora USB (vai pedir a sua senha)"
 if id -nG "$USER" | grep -qw lp; then
@@ -133,6 +145,13 @@ if STATUS="$(curl -fsS http://127.0.0.1:9101/status)"; then
     verde "Impressora USB encontrada."
   else
     amarelo "Impressora ainda não encontrada (normal se ela não estiver ligada no USB agora)."
+  fi
+  if [ "$IFOOD" = 1 ]; then
+    if curl -fsS http://127.0.0.1:4013/printers >/dev/null; then
+      verde "Parte do iFood respondendo."
+    else
+      vermelho "A parte do iFood não respondeu. Veja: journalctl --user -u ponte-impressora -n 50"
+    fi
   fi
 else
   vermelho "A ponte não respondeu. Veja o log com: journalctl --user -u ponte-impressora -n 50"

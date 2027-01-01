@@ -89,6 +89,22 @@ bash instalar.sh
 
 O app detecta a ponte sozinho e passa a imprimir pelo USB; no celular continua usando Bluetooth.
 
+### Impressão automática do iFood (opcional, vem desligada)
+
+A ponte também pode receber a comanda do Gestor de Pedidos do iFood aberto no Chrome do PC da loja.
+Ela não entra na conta do iFood, não aceita nem cancela pedidos e não guarda o conteúdo deles.
+Não é uma integração oficial: confira os termos do iFood e tenha o sim da dona da conta antes de ligar.
+
+```bash
+bash instalar.sh --ifood       # liga
+bash instalar.sh --sem-ifood   # desliga
+```
+
+No Gestor, nas configurações de impressão: impressora **Impressora da loja**, fabricante **Epson**, **32 colunas**
+e impressão automática ligada. Se o Chrome pedir acesso à rede local, toque em **Permitir**.
+Deixe o Gestor aberto em uma aba só, para não imprimir em dobro.
+Se a impressora estiver desligada ou sem papel, a comanda espera até 10 minutos e sai com o aviso "IMPRESSA COM ATRASO".
+
 ## Como usar
 
 1. Abra **/loja/** no **Chrome do Android** e instale com *⋮ → Adicionar à tela inicial*.
@@ -133,7 +149,7 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 
 ```bash
 npm test                                   # 106 testes unitários (node --test)
-python3 -m unittest discover ponte          # 10 testes da ponte USB
+python3 -m unittest discover ponte          # 32 testes da ponte USB e da comanda do iFood
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
@@ -142,6 +158,7 @@ python3 tests/e2e_online.py                # pedido online: aceitar, recusar, lo
 python3 tests/e2e_som.py                   # alarme de pedido novo
 python3 tests/e2e_atualizacao.py           # app da loja abre na versão nova
 python3 tests/e2e_usb.py /tmp/lp0           # app imprimindo pela ponte USB real (precisa da ponte ligada, como e2e_online)
+python3 tests/e2e_ifood.py                 # Gestor do iFood simulado imprimindo pela ponte
 ```
 
 O CRC do Pix é validado contra o exemplo oficial do manual do BR Code do Banco Central.

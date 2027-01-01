@@ -11,12 +11,17 @@ Rotas:
   GET  /status    -> {"ok": true, "impressora": bool, "dispositivo": "...", "versao": "..."}
   POST /imprimir  -> corpo = bytes ESC/POS (application/octet-stream)
   POST /backup    -> corpo = JSON do backup do app; salvo em ~/Backups-Loja/
+
+Com PONTE_IFOOD=1, atende também o Gestor de Pedidos do iFood (só ele) em 127.0.0.1:4013:
+  GET  /printers  -> {"printers": ["Impressora da loja"], "version": "..."}
+  POST /print     -> {"invoice": comanda, ...}; o formato fica em comanda_ifood.py
 """
 from __future__ import annotations
 
 import glob
 import json
 import os
+import select
 import sys
 import threading
 import time
@@ -24,14 +29,23 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSAO = "1.0.0"
+try:
+    import comanda_ifood
+except ImportError:  # sem o arquivo do iFood, a ponte continua atendendo o app da loja
+    comanda_ifood = None
+
+VERSAO = "1.1.0"
 PORTA = int(os.environ.get("PONTE_PORTA", "9101"))
 ORIGENS_PERMITIDAS = {
     o.strip() for o in os.environ.get(
         "PONTE_ORIGENS", "https://juan-desenvolvedor.github.io"
     ).split(",") if o.strip()
 }
-HOSTS_PERMITIDOS = {f"127.0.0.1:{PORTA}", f"localhost:{PORTA}"}
+PORTA_IFOOD = 4013  # endereço fixo que o Gestor procura
+ORIGENS_IFOOD = {os.environ.get("PONTE_IFOOD_ORIGEM", "https://gestordepedidos.ifood.com.br")}
+NOME_IFOOD = "Impressora da loja"
+MAX_IFOOD = 256 * 1024
+PRAZO_IFOOD = 15  # segundos sem a impressora aceitar nada (papel acabou, tampa aberta)
 MAX_IMPRESSAO = 1 * 1024 * 1024   # 1 MB por trabalho
 MAX_BACKUP = 8 * 1024 * 1024      # 8 MB
 DIAS_BACKUP = 60
@@ -64,6 +78,98 @@ def imprimir(dados: bytes) -> str:
     return disp
 
 
+def imprimir_com_prazo(dados: bytes, prazo: float = PRAZO_IFOOD) -> str:
+    """Como `imprimir`, mas desiste (OSError) se a impressora parar, para não prender o app da loja."""
+    disp = achar_dispositivo()
+    if not disp:
+        raise FileNotFoundError("impressora não encontrada")
+    if not _trava_impressora.acquire(timeout=prazo):
+        raise TimeoutError("impressora ocupada")
+    try:
+        fd = os.open(disp, os.O_WRONLY | os.O_APPEND | os.O_NONBLOCK)
+        try:
+            espera = select.poll()
+            espera.register(fd, select.POLLOUT)
+            limite = time.monotonic() + prazo
+            enviado = 0
+            while True:
+                pronta = espera.poll(max(0, (limite - time.monotonic()) * 1000))
+                if not pronta:
+                    raise TimeoutError("a impressora parou de responder")
+                if enviado >= len(dados):  # pronta de novo depois do último pedaço: terminou
+                    return disp
+                try:
+                    n = os.write(fd, dados[enviado:enviado + 512])
+                except BlockingIOError:
+                    n = 0
+                if n:
+                    enviado += n
+                    limite = time.monotonic() + prazo
+                elif time.monotonic() >= limite:
+                    raise TimeoutError("a impressora parou de responder")
+                else:
+                    time.sleep(0.05)
+        finally:
+            os.close(fd)
+    finally:
+        _trava_impressora.release()
+
+
+class FilaIfood:
+    """Comandas do iFood que não saíram. Só na memória: nada do pedido vai para o disco."""
+    VALIDADE = 10 * 60
+    MAXIMO = 30
+
+    def __init__(self) -> None:
+        self._itens: list[tuple[float, bytes]] = []
+        self._trava = threading.Lock()
+
+    def pendentes(self) -> int:
+        return len(self._itens)
+
+    def limpar(self) -> None:
+        with self._trava:
+            self._itens.clear()
+
+    def guardar(self, dados: bytes, agora: float | None = None) -> bool:
+        with self._trava:
+            if len(self._itens) >= self.MAXIMO:
+                return False
+            self._itens.append((time.monotonic() if agora is None else agora, dados))
+            return True
+
+    def tentar(self, agora: float | None = None) -> None:
+        """Imprime as pendentes em ordem; para na primeira que falhar."""
+        while self._itens:
+            with self._trava:
+                if not self._itens:
+                    return
+                item = self._itens[0]
+            idade = (time.monotonic() if agora is None else agora) - item[0]
+            if idade > self.VALIDADE:
+                log("iFood: NÃO IMPRESSO, a comanda passou de 10 minutos na fila")
+            else:
+                try:
+                    imprimir_com_prazo(comanda_ifood.AVISO_ATRASO + item[1])
+                except OSError:
+                    return
+                log("iFood impresso com atraso")
+            with self._trava:
+                if self._itens and self._itens[0] is item:
+                    self._itens.pop(0)
+
+    def vigiar(self) -> None:
+        while True:
+            time.sleep(5)
+            try:
+                self.tentar()
+            except Exception as e:  # a vigia não pode morrer
+                log(f"iFood: erro na fila ({type(e).__name__})")
+
+
+fila_ifood = FilaIfood()
+
+
 def salvar_backup(conteudo: bytes, hoje: date | None = None) -> Path:
     json.loads(conteudo)  # garante que é JSON válido antes de gravar
     hoje = hoje or date.today()
@@ -84,19 +190,21 @@ def salvar_backup(conteudo: bytes, hoje: date | None = None) -> Path:
 
 class Ponte(BaseHTTPRequestHandler):
     server_version = f"PonteImpressora/{VERSAO}"
+    origens = ORIGENS_PERMITIDAS
 
     # ---------- segurança ----------
     def _origem_ok(self) -> bool:
         origem = self.headers.get("Origin")
-        return origem is None or origem in ORIGENS_PERMITIDAS
+        return origem is None or origem in self.origens
 
     def _host_ok(self) -> bool:
         # bloqueia DNS rebinding: só aceita quando acessado como 127.0.0.1/localhost
-        return self.headers.get("Host", "") in HOSTS_PERMITIDOS
+        porta = self.server.server_address[1]
+        return self.headers.get("Host", "") in {f"127.0.0.1:{porta}", f"localhost:{porta}"}
 
     def _cors(self) -> None:
         origem = self.headers.get("Origin")
-        if origem in ORIGENS_PERMITIDAS:
+        if origem in self.origens:
             self.send_header("Access-Control-Allow-Origin", origem)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -195,6 +303,86 @@ class Ponte(BaseHTTPRequestHandler):
         pass
 
 
+class PonteIfood(Ponte):
+    """Atende o Gestor do iFood. Não herda as rotas de backup nem de bytes crus."""
+    origens = ORIGENS_IFOOD
+
+    def _responder(self, status: int, mensagem: str) -> None:
+        self._json(status, {"message": mensagem, "version": VERSAO})
+
+    def do_GET(self) -> None:
+        if self._barrar():
+            return
+        rota = self.path.split("?")[0]
+        if rota == "/":
+            self._responder(200, "ok")
+        elif rota == "/printers":
+            # fica na lista mesmo desligada: se sumisse, o Gestor esqueceria a configuração
+            self._json(200, {"printers": [NOME_IFOOD], "version": VERSAO})
+        else:
+            self._responder(404, "Rota não encontrada.")
+
+    def do_POST(self) -> None:
+        if self._barrar():
+            return
+        if self.headers.get("Origin") is None:  # para imprimir, a origem é obrigatória
+            self._responder(403, "Origem não permitida.")
+            return
+        if self.path.split("?")[0] != "/print":
+            self._responder(404, "Rota não encontrada.")
+            return
+        if self.headers.get_content_type() != "application/json":
+            self._responder(415, "Envie a comanda em JSON.")
+            return
+        corpo = self._ler_corpo(MAX_IFOOD)
+        if corpo is None:
+            return
+        try:
+            pedido = json.loads(corpo)
+            dados = comanda_ifood.montar(pedido.get("invoice") if isinstance(pedido, dict) else None)
+        except (ValueError, RecursionError) as e:
+            log(f"iFood: comanda recusada ({type(e).__name__})")  # nunca registra o conteúdo do pedido
+            self._responder(400, "Não consegui ler a comanda.")
+            return
+        config = pedido.get("printerConfig")
+        fonte = config.get("fontSize") if isinstance(config, dict) else None
+        fonte = str(fonte) if str(fonte).isalnum() and len(str(fonte)) <= 12 else "?"
+        try:
+            if fila_ifood.pendentes():
+                raise OSError("há comandas na frente")
+            disp = imprimir_com_prazo(dados)
+        except OSError as e:
+            if fila_ifood.guardar(dados):
+                log(f"iFood: impressora indisponível ({type(e).__name__}); comanda na fila")
+                self._responder(202, "Na fila: imprime quando a impressora voltar.")
+            else:
+                log("iFood: NÃO IMPRESSO, fila cheia")
+                self._responder(500, "A impressora não respondeu. Confira o cabo, o papel e se ela está ligada.")
+            return
+        log(f"iFood impresso: {len(dados)} bytes em {disp} (letra do Gestor: {fonte})")
+        self._responder(200, "Impresso.")
+
+
+def criar_servidor_ifood(porta: int = PORTA_IFOOD) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer(("127.0.0.1", porta), PonteIfood)
+
+
+def ligar_ifood(porta: int = PORTA_IFOOD) -> ThreadingHTTPServer | None:
+    """Liga a parte do iFood em segundo plano. Se falhar, o app da loja segue imprimindo."""
+    if comanda_ifood is None:
+        log("iFood: falta o arquivo comanda_ifood.py; rode o instalador de novo")
+        return None
+    try:
+        srv = criar_servidor_ifood(porta)
+    except OSError as e:
+        log(f"iFood: porta {porta} ocupada por outro programa ({e.strerror})")
+        return None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=fila_ifood.vigiar, daemon=True).start()
+    log(f"iFood: pronto para o Gestor de Pedidos em http://localhost:{porta}")
+    return srv
+
+
 def criar_servidor(porta: int = PORTA) -> ThreadingHTTPServer:
     return ThreadingHTTPServer(("127.0.0.1", porta), Ponte)
 
@@ -202,6 +390,8 @@ def criar_servidor(porta: int = PORTA) -> ThreadingHTTPServer:
 def main() -> int:
     srv = criar_servidor()
     log(f"Ponte de impressão {VERSAO} em http://127.0.0.1:{PORTA} — impressora: {achar_dispositivo() or 'não encontrada'}")
+    if os.environ.get("PONTE_IFOOD") == "1":
+        ligar_ifood()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
