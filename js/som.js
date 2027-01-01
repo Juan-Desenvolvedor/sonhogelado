@@ -2,8 +2,12 @@
 // enquanto isso, `liberado()` é false e a tela precisa avisar (senão o pedido chega em silêncio).
 let ctx = null;
 
-const BIPES = [880, 1320, 880, 1320, 880, 1320]; // agudo e alternado, para ouvir com liquidificador ligado
-const PASSO = 0.28;
+// Toque próprio (escolhido pela loja): diferente do alarme do Gestor do iFood, que roda no mesmo PC.
+const FRASE = [[0, 1175], [0.12, 1175], [0.24, 1760], [0.42, 1480], [0.54, 1760]]; // [início em s, frequência]
+const REPETIR = [0, 0.95, 1.9]; // início de cada repetição da frase
+const TIMBRE = [[1, 1, 0.48], [2, 0.5, 0.288], [3.9, 0.5, 0.096]]; // [múltiplo da nota, volume, duração em s]
+// satura a soma das notas: fica alto (para ouvir com liquidificador ligado) sem estourar
+const CURVA = Float32Array.from({ length: 2049 }, (_, i) => 0.9 * Math.tanh(3 * (i / 1024 - 1)));
 
 export const liberado = () => ctx?.state === "running";
 
@@ -28,19 +32,23 @@ export async function tocarBipes() {
     if (!liberado()) return false;
   }
   const t0 = ctx.currentTime + 0.05;
-  BIPES.forEach((freq, i) => {
+  const entrada = ctx.createGain();
+  const saida = ctx.createWaveShaper();
+  entrada.gain.value = 0.9;
+  saida.curve = CURVA;
+  saida.oversample = "4x";
+  entrada.connect(saida).connect(ctx.destination);
+  for (const r of REPETIR) for (const [inicio, freq] of FRASE) for (const [mult, volume, dura] of TIMBRE) {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    const t = t0 + i * PASSO;
-    o.type = "square";
-    o.frequency.value = freq;
+    const t = t0 + r + inicio;
+    o.frequency.value = freq * mult;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.8, t + 0.01);
-    g.gain.setValueAtTime(0.8, t + PASSO - 0.06);
-    g.gain.linearRampToValueAtTime(0, t + PASSO - 0.03);
-    o.connect(g).connect(ctx.destination);
+    g.gain.linearRampToValueAtTime(volume, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dura);
+    o.connect(g).connect(entrada);
     o.start(t);
-    o.stop(t + PASSO);
-  });
+    o.stop(t + dura + 0.03);
+  }
   return true;
 }
