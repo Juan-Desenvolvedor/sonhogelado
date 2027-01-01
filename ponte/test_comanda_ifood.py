@@ -49,6 +49,11 @@ class TesteComanda(unittest.TestCase):
         sujo = c.montar("Obs: \x1b@\x1dV\x00 sem \x10calda")
         self.assertEqual(sujo, c.montar("Obs: @V sem calda"))
 
+    def test_emoji_sai_e_letra_estranha_vira_a_mais_parecida(self):
+        self.assertEqual(c.montar("Sem uva \U0001F347\u2764\uFE0F, Yūki"), c.montar("Sem uva , Yuki"))
+        self.assertNotIn(b"?", c.montar("Açaí \U0001F600"))
+        self.assertIn(b"Troco?", c.montar("Troco?"))
+
     def test_blocos(self):
         d = c.montar([
             {"type": "text", "content": "4821", "align": "center", "size": [3, 3], "styles": ["highlight"]},
@@ -96,6 +101,7 @@ class TestePonteIfood(unittest.TestCase):
 
     def setUp(self):
         open(DISP, "wb").close()
+        p.fila_ifood.limpar()
 
     def req(self, metodo, rota, corpo=None, **cab):
         h = {"Origin": GESTOR, "Content-Type": "application/json"}
@@ -144,10 +150,55 @@ class TestePonteIfood(unittest.TestCase):
     def test_sem_impressora_avisa_erro_mas_segue_na_lista(self):
         os.environ["PONTE_DISPOSITIVO"] = DISP + "-nao-existe"
         try:
-            self.assertEqual(self.req("POST", "/print", self.pedido())[0].status, 500)
+            self.assertEqual(self.req("POST", "/print", self.pedido())[0].status, 202)
             self.assertEqual(json.loads(self.req("GET", "/printers")[1])["printers"], [p.NOME_IFOOD])
         finally:
             os.environ["PONTE_DISPOSITIVO"] = DISP
+
+    def test_comanda_que_falhou_sai_quando_a_impressora_volta(self):
+        os.environ["PONTE_DISPOSITIVO"] = DISP + "-nao-existe"
+        try:
+            self.req("POST", "/print", self.pedido("PEDIDO A"))
+            self.req("POST", "/print", self.pedido("PEDIDO B"))
+            p.fila_ifood.tentar()
+            self.assertEqual(Path(DISP).read_bytes(), b"")
+        finally:
+            os.environ["PONTE_DISPOSITIVO"] = DISP
+        self.assertEqual(self.req("POST", "/print", self.pedido("PEDIDO C"))[0].status, 202)  # não fura a fila
+        p.fila_ifood.tentar()
+        d = Path(DISP).read_bytes()
+        self.assertTrue(0 < d.index(b"PEDIDO A") < d.index(b"PEDIDO B") < d.index(b"PEDIDO C"))
+        self.assertEqual(d.count(b"IMPRESSA COM ATRASO"), 3)
+        p.fila_ifood.tentar()
+        self.assertEqual(Path(DISP).read_bytes(), d)  # uma vez só
+
+    def test_fila_velha_ou_cheia(self):
+        f = p.FilaIfood()
+        f.guardar(b"velho", agora=0)
+        f.tentar(agora=p.FilaIfood.VALIDADE + 1)
+        self.assertEqual((f.pendentes(), Path(DISP).read_bytes()), (0, b""))
+        self.assertTrue(all(f.guardar(b"x") for _ in range(f.MAXIMO)))
+        self.assertFalse(f.guardar(b"x"))
+
+    def test_sem_papel_desiste_no_prazo_e_solta_a_impressora(self):
+        cano = DISP + "-cano"
+        os.mkfifo(cano)
+        leitor = os.open(cano, os.O_RDONLY | os.O_NONBLOCK)  # aberto, mas não lê: impressora parada
+        os.environ["PONTE_DISPOSITIVO"] = cano
+        try:
+            with self.assertRaises(OSError):
+                p.imprimir_com_prazo(b"x" * 300_000, 0.3)
+            self.assertTrue(p._trava_impressora.acquire(blocking=False))
+            p._trava_impressora.release()
+        finally:
+            os.environ["PONTE_DISPOSITIVO"] = DISP
+            os.close(leitor)
+            os.unlink(cano)
+
+    def test_impressora_ocupada_pelo_app_nao_prende_o_ifood(self):
+        with p._trava_impressora:
+            with self.assertRaises(OSError):
+                p.imprimir_com_prazo(b"x", 0.1)
 
     def test_comandas_ao_mesmo_tempo_nao_se_misturam(self):
         textos = [f"PEDIDO {i}\n" + f"{i}" * 6000 for i in range(5)]

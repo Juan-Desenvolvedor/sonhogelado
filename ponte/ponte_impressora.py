@@ -21,6 +21,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import select
 import sys
 import threading
 import time
@@ -44,6 +45,7 @@ PORTA_IFOOD = 4013  # endereço fixo que o Gestor procura
 ORIGENS_IFOOD = {os.environ.get("PONTE_IFOOD_ORIGEM", "https://gestordepedidos.ifood.com.br")}
 NOME_IFOOD = "Impressora da loja"
 MAX_IFOOD = 256 * 1024
+PRAZO_IFOOD = 15  # segundos sem a impressora aceitar nada (papel acabou, tampa aberta)
 MAX_IMPRESSAO = 1 * 1024 * 1024   # 1 MB por trabalho
 MAX_BACKUP = 8 * 1024 * 1024      # 8 MB
 DIAS_BACKUP = 60
@@ -74,6 +76,98 @@ def imprimir(dados: bytes) -> str:
             for i in range(0, len(dados), 4096):
                 f.write(dados[i:i + 4096])
     return disp
+
+
+def imprimir_com_prazo(dados: bytes, prazo: float = PRAZO_IFOOD) -> str:
+    """Como `imprimir`, mas desiste (OSError) se a impressora parar, para não prender o app da loja."""
+    disp = achar_dispositivo()
+    if not disp:
+        raise FileNotFoundError("impressora não encontrada")
+    if not _trava_impressora.acquire(timeout=prazo):
+        raise TimeoutError("impressora ocupada")
+    try:
+        fd = os.open(disp, os.O_WRONLY | os.O_APPEND | os.O_NONBLOCK)
+        try:
+            espera = select.poll()
+            espera.register(fd, select.POLLOUT)
+            limite = time.monotonic() + prazo
+            enviado = 0
+            while True:
+                pronta = espera.poll(max(0, (limite - time.monotonic()) * 1000))
+                if not pronta:
+                    raise TimeoutError("a impressora parou de responder")
+                if enviado >= len(dados):  # pronta de novo depois do último pedaço: terminou
+                    return disp
+                try:
+                    n = os.write(fd, dados[enviado:enviado + 512])
+                except BlockingIOError:
+                    n = 0
+                if n:
+                    enviado += n
+                    limite = time.monotonic() + prazo
+                elif time.monotonic() >= limite:
+                    raise TimeoutError("a impressora parou de responder")
+                else:
+                    time.sleep(0.05)
+        finally:
+            os.close(fd)
+    finally:
+        _trava_impressora.release()
+
+
+class FilaIfood:
+    """Comandas do iFood que não saíram. Só na memória: nada do pedido vai para o disco."""
+    VALIDADE = 10 * 60
+    MAXIMO = 30
+
+    def __init__(self) -> None:
+        self._itens: list[tuple[float, bytes]] = []
+        self._trava = threading.Lock()
+
+    def pendentes(self) -> int:
+        return len(self._itens)
+
+    def limpar(self) -> None:
+        with self._trava:
+            self._itens.clear()
+
+    def guardar(self, dados: bytes, agora: float | None = None) -> bool:
+        with self._trava:
+            if len(self._itens) >= self.MAXIMO:
+                return False
+            self._itens.append((time.monotonic() if agora is None else agora, dados))
+            return True
+
+    def tentar(self, agora: float | None = None) -> None:
+        """Imprime as pendentes em ordem; para na primeira que falhar."""
+        while self._itens:
+            with self._trava:
+                if not self._itens:
+                    return
+                item = self._itens[0]
+            idade = (time.monotonic() if agora is None else agora) - item[0]
+            if idade > self.VALIDADE:
+                log("iFood: NÃO IMPRESSO, a comanda passou de 10 minutos na fila")
+            else:
+                try:
+                    imprimir_com_prazo(comanda_ifood.AVISO_ATRASO + item[1])
+                except OSError:
+                    return
+                log("iFood impresso com atraso")
+            with self._trava:
+                if self._itens and self._itens[0] is item:
+                    self._itens.pop(0)
+
+    def vigiar(self) -> None:
+        while True:
+            time.sleep(5)
+            try:
+                self.tentar()
+            except Exception as e:  # a vigia não pode morrer
+                log(f"iFood: erro na fila ({type(e).__name__})")
+
+
+fila_ifood = FilaIfood()
 
 
 def salvar_backup(conteudo: bytes, hoje: date | None = None) -> Path:
@@ -250,13 +344,22 @@ class PonteIfood(Ponte):
             log(f"iFood: comanda recusada ({type(e).__name__})")  # nunca registra o conteúdo do pedido
             self._responder(400, "Não consegui ler a comanda.")
             return
+        config = pedido.get("printerConfig")
+        fonte = config.get("fontSize") if isinstance(config, dict) else None
+        fonte = str(fonte) if str(fonte).isalnum() and len(str(fonte)) <= 12 else "?"
         try:
-            disp = imprimir(dados)
+            if fila_ifood.pendentes():
+                raise OSError("há comandas na frente")
+            disp = imprimir_com_prazo(dados)
         except OSError as e:
-            log(f"iFood: NÃO IMPRESSO, impressora indisponível ({type(e).__name__})")
-            self._responder(500, "A impressora não respondeu. Confira o cabo e se ela está ligada.")
+            if fila_ifood.guardar(dados):
+                log(f"iFood: impressora indisponível ({type(e).__name__}); comanda na fila")
+                self._responder(202, "Na fila: imprime quando a impressora voltar.")
+            else:
+                log("iFood: NÃO IMPRESSO, fila cheia")
+                self._responder(500, "A impressora não respondeu. Confira o cabo, o papel e se ela está ligada.")
             return
-        log(f"iFood impresso: {len(dados)} bytes em {disp}")
+        log(f"iFood impresso: {len(dados)} bytes em {disp} (letra do Gestor: {fonte})")
         self._responder(200, "Impresso.")
 
 
@@ -275,6 +378,7 @@ def ligar_ifood(porta: int = PORTA_IFOOD) -> ThreadingHTTPServer | None:
         log(f"iFood: porta {porta} ocupada por outro programa ({e.strerror})")
         return None
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=fila_ifood.vigiar, daemon=True).start()
     log(f"iFood: pronto para o Gestor de Pedidos em http://localhost:{porta}")
     return srv
 

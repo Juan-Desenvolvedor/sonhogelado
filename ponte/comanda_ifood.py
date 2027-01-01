@@ -14,20 +14,32 @@ MAX_BLOCOS = 2000
 # ESC @ | FS . (desliga GB18030) | ESC t 16 (Windows-1252)
 INICIO = b"\x1b@\x1c.\x1bt\x10"
 FIM = b"\x1bd\x04"
+AVISO_ATRASO = b"\x1b@\x1c.\x1bt\x10\x1dB\x01 IMPRESSA COM ATRASO \x1dB\x00\nConfira se ja nao saiu antes.\n"
 ALINHAR = {"left": b"\x1ba\x00", "center": b"\x1ba\x01", "right": b"\x1ba\x02"}
 CORRECAO = {"L": 48, "M": 49, "Q": 50, "H": 51}
 _MOLDURA = str.maketrans({**dict.fromkeys("─━═", "-"), **dict.fromkeys("│┃║", "|"),
                           **dict.fromkeys("┌┐└┘├┤┬┴┼╔╗╚╝", "+")})
 
 
+def _fora(ch: str) -> bool:
+    return unicodedata.category(ch) in ("So", "Mn", "Me", "Sk") and not _cp1252(ch)
+
+
 def _limpar(t: str) -> str:
     """Tira caracteres de controle: o texto do cliente nunca vira comando da impressora."""
     t = unicodedata.normalize("NFC", t.replace("\r\n", "\n").replace("\t", " ")).translate(_MOLDURA)
-    return "".join(ch for ch in t if ch == "\n" or unicodedata.category(ch)[0] != "C")
+    return "".join(ch for ch in t if ch == "\n" or unicodedata.category(ch)[0] != "C" and not _fora(ch))
 
 
 def _cp1252(t: str) -> bytes:
-    return t.encode("cp1252", "replace")
+    """Letra que não existe na impressora vira a mais parecida; emoji e símbolo estranho saem."""
+    out = bytearray()
+    for ch in t:
+        try:
+            out += ch.encode("cp1252")
+        except UnicodeEncodeError:
+            out += unicodedata.normalize("NFKD", ch).encode("ascii", "ignore")
+    return bytes(out)
 
 
 def _quebrar(linha: str, colunas: int) -> list[str]:

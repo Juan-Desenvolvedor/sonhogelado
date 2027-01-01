@@ -103,6 +103,7 @@ bash instalar.sh --sem-ifood   # desliga
 No Gestor, nas configurações de impressão: impressora **Impressora da loja**, fabricante **Epson**, **32 colunas**
 e impressão automática ligada. Se o Chrome pedir acesso à rede local, toque em **Permitir**.
 Deixe o Gestor aberto em uma aba só, para não imprimir em dobro.
+Se a impressora estiver desligada ou sem papel, a comanda espera até 10 minutos e sai com o aviso "IMPRESSA COM ATRASO".
 
 ## Como usar
 
@@ -148,7 +149,7 @@ Os módulos de regra (`escpos`, `pix`, `pedido`, `store`) são puros e testados 
 
 ```bash
 npm test                                   # 106 testes unitários (node --test)
-python3 -m unittest discover ponte          # 27 testes da ponte USB e da comanda do iFood
+python3 -m unittest discover ponte          # 32 testes da ponte USB e da comanda do iFood
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
