@@ -5,7 +5,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 
 ## Comandos
 - Testes: `npm test` (node --test, Node 20+) e `python3 -m unittest discover ponte`
-- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py`, `python3 tests/e2e_cardapio.py`, `python3 tests/e2e_publicar.py` `python3 tests/e2e_som.py` e `python3 tests/e2e_ifood.py` (Playwright)
+- E2E: `python3 -m http.server 8765 &`, `python3 tests/e2e.py`, `python3 tests/e2e_cardapio.py`, `python3 tests/e2e_publicar.py` `python3 tests/e2e_som.py` `python3 tests/e2e_guia.py` e `python3 tests/e2e_ifood.py` (Playwright)
 - Servir local: `python3 -m http.server 8000` (Web Bluetooth exige HTTPS fora de localhost)
 
 ## Arquitetura
@@ -25,6 +25,7 @@ e imprimir via Web Bluetooth numa térmica 58 mm ESC/POS. Usuária final: dona d
 - `js/som.js`: alarme de pedido novo. O navegador bloqueia som até o primeiro toque; a faixa `#btnSom` avisa.
 - `js/modelos.js`: páginas de teste da impressora.
 - `js/visual.js`: frase e fatos da abertura, e como o nome livre do tamanho vira bloco e desenho (puro). Prévia do link: `og:image` em `index.html` com endereço completo; se o site mudar de endereço, atualizar. O novo visual fica em `.visual` no fim do `style.css` (cliente e loja; `.loja` ajusta o app da loja).
+- Guia "Como pedir" (`#dlgGuia`, em `pedir.js`): 3 passos no máximo; abre sozinho só na primeira visita com a loja aberta (`sonhogelado.guiavisto` no localStorage) e depois pelo botão do topo. Os testes do cliente marcam como visto antes de abrir a página.
 - `js/app.js`: só a ligação com a interface.
 
 ## Regras da impressora

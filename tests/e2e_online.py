@@ -38,6 +38,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 1280, "height": 800}, service_workers="block")
+        ctx.add_init_script("try { localStorage.setItem('sonhogelado.guiavisto', '1') } catch (e) {}")  # o guia tem teste próprio: e2e_guia.py
         rotear(ctx)
         ctx.add_init_script(f"try {{ localStorage.setItem('fake.email', '{EMAIL}') }} catch (e) {{}}")
         ctx.add_init_script(path=str(FAKES / "firestore-rest.js"))

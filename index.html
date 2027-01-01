@@ -32,6 +32,7 @@
       <div class="capa-fala">
         <p id="capaFrase">Monte seu açaí e faça seu pedido.</p>
         <p id="estadoLoja" class="estado-loja" hidden></p>
+        <button type="button" id="btnComoPedir" class="como-pedir" hidden>Como pedir</button>
       </div>
       <img src="icons/tigela.svg" alt="" class="capa-tigela" width="212" height="230">
       <p id="avisoLoja" class="capa-aviso" hidden></p>
@@ -137,6 +138,28 @@
     </div>
     <button type="button" id="btnEnviar" class="btn pri">Enviar pedido</button>
   </div>
+
+  <dialog id="dlgGuia" class="guia" tabindex="-1" aria-labelledby="guiaTitulo">
+    <div class="guia-topo">
+      <h2 id="guiaTitulo">Como pedir</h2>
+      <button type="button" id="guiaPular" class="guia-pular">Pular</button>
+    </div>
+    <ol class="guia-passos">
+      <li>
+        <div><b>Escolha o tamanho</b><p>Toque na opção que você quer.</p></div>
+        <svg class="guia-copo" viewBox="0 0 48 64" aria-hidden="true"><path class="vaso" d="M5 15L11 62q.3 2 2.3 2H34.7q2 0 2.3-2L43 15Z"/><path class="tampa" d="M5 11H43a3 3 0 0 1 0 6H5a3 3 0 0 1 0-6Z"/></svg>
+      </li>
+      <li>
+        <div><b>Monte do seu jeito</b><p>Marque o que vai no copo e toque no botão amarelo.</p></div>
+        <span class="guia-botao amarelo" aria-hidden="true">Adicionar</span>
+      </li>
+      <li>
+        <div><b>Envie o pedido</b><p>Preencha seus dados e toque no botão roxo.</p></div>
+        <span class="guia-botao" aria-hidden="true">Enviar pedido</span>
+      </li>
+    </ol>
+    <button type="button" id="guiaComecar" class="btn pri largo">Entendi, quero pedir</button>
+  </dialog>
 
   <dialog id="dlgPendente">
     <h2>Faltou adicionar seu açaí</h2>

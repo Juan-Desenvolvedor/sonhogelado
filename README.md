@@ -41,6 +41,8 @@ servidor próprio: os pedidos online e o cardápio publicado passam pelo Firebas
 
 **Link para os clientes:** https://juan-desenvolvedor.github.io/sonhogelado/
 
+Na primeira visita com a loja aberta, um guia de 3 passos ensina a pedir. Ele fecha em **Pular** e volta pelo botão **Como pedir**, no topo.
+
 1. O cliente monta o açaí, informa os dados e toca em **Enviar pedido**. A tela mostra **Pedido enviado**.
 2. O pedido aparece no topo do app da loja na hora, com alarme que repete até alguém responder.
 3. **Aceitar e imprimir** recalcula os preços pelo cardápio da loja, salva, imprime e muda a tela do cliente para
@@ -153,6 +155,7 @@ python3 -m unittest discover ponte          # 32 testes da ponte USB e da comand
 python3 -m http.server 8765 &
 python3 tests/e2e.py                       # ponta a ponta com Bluetooth simulado (Playwright)
 python3 tests/e2e_cardapio.py              # cardápio digital -> WhatsApp -> app
+python3 tests/e2e_guia.py                  # guia "Como pedir" do cliente
 python3 tests/e2e_publicar.py              # publicar o cardápio -> cliente e outros aparelhos
 python3 tests/e2e_online.py                # pedido online: aceitar, recusar, loja aberta/fechada
 python3 tests/e2e_som.py                   # alarme de pedido novo
