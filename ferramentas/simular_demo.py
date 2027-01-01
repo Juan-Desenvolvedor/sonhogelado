@@ -49,6 +49,7 @@ def main():
         ctx_loja.add_init_script(path=str(REPO / "tests/fakes/firestore-rest.js"))
         # mesma origem: o canal falso (BroadcastChannel) só liga páginas do mesmo contexto
         ctx = ctx_loja
+        ctx.add_init_script("try { localStorage.setItem('sonhogelado.guiavisto', '1') } catch (e) {}")  # sem o guia na frente
         loja = ctx.new_page()
         loja.goto(BASE + "loja/")
         loja.wait_for_function("document.querySelector('#statusImp').textContent.includes('Pronta')", timeout=15000)

@@ -387,6 +387,31 @@ function mostrarEnviado(meu) {
 
 $("btnNovoPedido").addEventListener("click", () => { guardarMeuPedido(null); location.reload(); });
 
+// ---------- guia "Como pedir" ----------
+// Aparece sozinho só na primeira visita e com a loja aberta; depois, pelo botão do topo.
+// Os "?." cobrem quem ainda tem o index.html antigo guardado no navegador logo após uma atualização.
+const CHAVE_GUIA = "sonhogelado.guiavisto";
+/** Anota que o guia já foi visto. Retorna false se o navegador não deixa guardar. */
+function anotarGuia() {
+  try { localStorage.setItem(CHAVE_GUIA, "1"); return true; } catch { return false; }
+}
+function guiaVisto() {
+  try { return localStorage.getItem(CHAVE_GUIA) === "1"; } catch { return true; } // sem como lembrar, não insiste
+}
+function abrirGuia(primeira = false) {
+  $("guiaPular").textContent = primeira ? "Pular" : "Fechar";
+  $("dlgGuia").showModal();
+  $("dlgGuia").focus(); // sem isso o navegador destaca o "Pular"
+}
+/** Mostrar já conta como visto: se a página recarregar, o guia não volta a atrapalhar. */
+function guiaPrimeiraVisita() {
+  if (!$("dlgGuia") || !cardapio.loja.aberto || guiaVisto() || !anotarGuia()) return;
+  abrirGuia(true);
+}
+$("btnComoPedir")?.addEventListener("click", () => abrirGuia());
+for (const id of ["guiaPular", "guiaComecar"]) $(id)?.addEventListener("click", () => $("dlgGuia").close());
+$("dlgGuia")?.addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // toque fora
+
 // ---------- início ----------
 const buscar = () => buscarCardapioPublicado({ nuvem: nuvemConfigurada() ? FIREBASE_CONFIG : null });
 
@@ -408,6 +433,8 @@ async function iniciar() {
   $("conteudo").hidden = false;
   $("barraTotal").hidden = false;
   mostrarCardapio();
+  $("btnComoPedir")?.removeAttribute("hidden");
+  guiaPrimeiraVisita();
 }
 
 function mostrarCardapio() {

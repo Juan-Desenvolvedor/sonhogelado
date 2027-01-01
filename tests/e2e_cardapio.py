@@ -23,6 +23,7 @@ def main():
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
         ctx.add_init_script("try { localStorage.setItem('sonhogelado.dispositivo', 'loja') } catch (e) {}")
+        ctx.add_init_script("try { localStorage.setItem('sonhogelado.guiavisto', '1') } catch (e) {}")  # o guia tem teste próprio: e2e_guia.py
         # Sem nuvem neste teste: o SDK do Firebase falha e o cardápio cai para o WhatsApp
         # (o fluxo online é coberto por tests/e2e_online.py).
         ctx.route("https://www.gstatic.com/firebasejs/**", lambda r: r.abort())
